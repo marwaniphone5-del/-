@@ -24,6 +24,8 @@ bash gradlew --no-configuration-cache :app:assembleDebug :app:testDebugUnitTest
 "$ANDROID_HOME/platform-tools/adb" install -r app/build/outputs/apk/debug/app-debug.apk
 ~~~
 
+The owner navigation test opens a manual invoice and checks that the review screen appears without contacting an AI provider.
+
 For a separate synthetic demo with no Internet permission, omit app/google-services.json and run `bash gradlew -Pdemo=true :app:assembleDebug` before the install command. This replaces the debug APK output and installs under a separate package. The demo uses manual entry. Regular installations start empty.
 
 Use a clean test device and synthetic data. Debug signatures can differ between machines. Back up existing data before changing installs. This is an alpha under development.

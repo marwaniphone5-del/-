@@ -1,3 +1,8 @@
+# Unreleased · غير منشور
+
+- Wait for settings and invoice controls after tab changes in the Android UI test. Verify that manual entry opens invoice review.
+- ينتظر اختبار أندرويد ظهور عناصر الإعدادات والفواتير بعد تبديل التبويب ويتحقق من فتح مراجعة الفاتورة اليدوية.
+
 # 2.1.0-alpha03 (code 5) · private AI pilot
 
 Owner-configured invoice providers and per-upload confirmation. [Setup](docs/INVOICE-API.md).
