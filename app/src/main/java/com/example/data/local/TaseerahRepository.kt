@@ -15,6 +15,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import androidx.room.withTransaction
 
+private fun JSONObject.money(key: String, fallback: Double): Double =
+    if (has(key)) getDouble(key).also { require(it.isFinite() && it >= 0.0) } else fallback
+
+private val builtInImages = setOf(SeedData.IMG_CARE, SeedData.IMG_CREAM, SeedData.IMG_PERFUME, SeedData.IMG_SHAMPOO)
+
 class TaseerahRepository(
     private val db: TaseerahDatabase,
     private val settingsStore: SettingsDataStore
@@ -172,8 +177,8 @@ class TaseerahRepository(
                 AppSettings(
                     storeId = sObj.optString("store_id", fallbackStoreId),
                     activeCurrency = CurrencyCode.fromString(sObj.optString("active_currency", "YER")),
-                    sarToYerRate = sObj.optDouble("sar_to_yer_rate", 430.0).coerceAtLeast(1.0),
-                    usdToYerRate = sObj.optDouble("usd_to_yer_rate", 1620.0).coerceAtLeast(1.0),
+                    sarToYerRate = sObj.money("sar_to_yer_rate", 430.0).also { require(it > 0.0) },
+                    usdToYerRate = sObj.money("usd_to_yer_rate", 1620.0).also { require(it > 0.0) },
                     yerRounding = YerRoundingMode.fromString(sObj.optString("yer_rounding", "NEAREST_50")),
                     ownerPin = oldSettings.ownerPin
                 )
@@ -192,9 +197,9 @@ class TaseerahRepository(
                             phone = obj.optString("phone", ""),
                             notes = obj.optString("notes", ""),
                             defaultCurrency = CurrencyCode.fromString(obj.optString("default_currency")).name,
-                            invoiceDiscountPercent = obj.optDouble("invoice_discount_percent", 0.0),
-                            annualDiscountPercent = obj.optDouble("annual_discount_percent", 0.0),
-                            defaultProfitMarginPercent = obj.optDouble("default_profit_margin_percent", 20.0),
+                            invoiceDiscountPercent = obj.money("invoice_discount_percent", 0.0),
+                            annualDiscountPercent = obj.money("annual_discount_percent", 0.0),
+                            defaultProfitMarginPercent = obj.money("default_profit_margin_percent", 20.0),
                             updatedAt = obj.optLong("updated_at", System.currentTimeMillis())
                         )
                     )
@@ -202,6 +207,8 @@ class TaseerahRepository(
             }
 
             val productsArray = root.getJSONArray("products")
+            // A portable backup cannot grant access to a new local file or remote URL.
+            val knownImages = dao.getAllProductsWithUnitsOnce().associate { it.product.id to it.product.imageUri }
             val productEntities = mutableListOf<ProductEntity>()
             val unitEntities = mutableListOf<ProductUnitEntity>()
 
@@ -217,7 +224,9 @@ class TaseerahRepository(
                         category = obj.optString("category", "عام"),
                         supplierId = obj.optString("supplier_id", ""),
                         barcode = obj.optString("barcode", ""),
-                        imageUri = obj.optString("image_uri", ""),
+                        imageUri = obj.optString("image_uri", "").takeIf {
+                            it in builtInImages || it == knownImages[productId]
+                        }.orEmpty(),
                         notes = obj.optString("notes", ""),
                         updatedAt = obj.optLong("updated_at", System.currentTimeMillis())
                     )
@@ -228,7 +237,7 @@ class TaseerahRepository(
                     val manualPrice = if (uObj.isNull("manual_selling_price")) {
                         null
                     } else {
-                        uObj.optDouble("manual_selling_price").takeIf { !it.isNaN() && it > 0.0 }
+                        uObj.money("manual_selling_price", 0.0).takeIf { it > 0.0 }
                     }
                     unitEntities.add(
                         ProductUnitEntity(
@@ -236,8 +245,12 @@ class TaseerahRepository(
                             productId = productId,
                             storeId = storeId,
                             unitName = uObj.getString("unit_name"),
-                            piecesPerUnit = uObj.optInt("pieces_per_unit", 1).coerceAtLeast(1),
-                            purchasePrice = uObj.optDouble("purchase_price", 0.0),
+                            piecesPerUnit = if (uObj.has("pieces_per_unit")) {
+                                val pieces = uObj.getDouble("pieces_per_unit")
+                                require(pieces > 0 && pieces == pieces.toInt().toDouble())
+                                pieces.toInt()
+                            } else 1,
+                            purchasePrice = uObj.money("purchase_price", 0.0),
                             manualSellingPrice = manualPrice,
                             sortOrder = uObj.optInt("sort_order", j)
                         )
@@ -245,6 +258,11 @@ class TaseerahRepository(
                 }
             }
 
+            require(supplierEntities.all {
+                it.id.isNotBlank() && it.invoiceDiscountPercent <= 100 && it.annualDiscountPercent <= 100
+            })
+            require(productEntities.all { it.id.isNotBlank() })
+            require(unitEntities.all { it.id.isNotBlank() })
             require(productEntities.distinctBy { it.id }.size == productEntities.size)
             require(unitEntities.distinctBy { it.id }.size == unitEntities.size)
             require(supplierEntities.distinctBy { it.id }.size == supplierEntities.size)
@@ -254,11 +272,18 @@ class TaseerahRepository(
                 dao.replaceAllData(supplierEntities, productEntities, unitEntities)
                 if (version == 1) ledger.convertLegacy(importedSettings) else {
                     ledger.markConverted()
+                    val seen = mutableSetOf(PurchaseLedger.VERSION)
                     for (i in 0 until bills.length()) {
                         val b = BillRecord("", 0, bills.getJSONObject(i).toString()).decode()
+                        require(b.draft.id.isNotBlank() && seen.add(b.draft.id))
+                        require(b.manualUnits.orEmpty().values.all { it.isFinite() && it >= 0 })
                         require(b.rate.isFinite() && b.rate > 0 && b.costs.isNotEmpty())
                         require(b.draft.files.all { it.matches(Regex("[a-f0-9]{64}[.](jpg|pdf|img)")) })
-                        require(b.costs.all { it.received > 0 && it.net >= 0 && it.productId.isNotBlank() })
+                        require(b.costs.all {
+                            it.pieces > 0 && it.row.quantity.toInt() > 0 && it.row.freePieces.toInt() >= 0 &&
+                                it.productId.isNotBlank() && listOf(it.net, it.gross, it.share, it.lineDiscount)
+                                    .all { value -> value.isFinite() && value >= 0 }
+                        })
                         dao.insertBill(b.record())
                     }
                 }

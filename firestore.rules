@@ -3,13 +3,20 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /priceLists/{owner} {
       function isOwner() { return request.auth != null && request.auth.uid == owner; }
-      allow get: if isOwner() || (request.auth != null &&
-        exists(/databases/$(database)/documents/priceLists/$(owner)/readers/$(request.auth.uid)));
+      function isReader() {
+        return request.auth != null &&
+          get(/databases/$(database)/documents/priceLists/$(owner)/readers/$(request.auth.uid)).data.active == true;
+      }
+
+      allow get: if isOwner() || isReader();
+      // SalesSync.salesRow restricts the dynamic nested map to public sale fields.
       allow create, update: if isOwner() && request.resource.data.keys().hasOnly(['sales','updated'])
         && request.resource.data.sales is map && request.resource.data.updated is int;
       allow delete: if isOwner();
       match /readers/{device} {
-        allow read, write: if isOwner();
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner() && request.resource.data.keys().hasOnly(['active'])
+          && request.resource.data.active is bool;
       }
     }
   }

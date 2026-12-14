@@ -20,3 +20,13 @@ debug.keystore
 **/google-services.json
 *.jks
 *.keystore
+
+*.db
+*.sqlite*
+*.apk
+*.aab
+*.pem
+*.p12
+*.zip
+.env.*
+!.env.example

@@ -42,29 +42,63 @@ class ShopFiles(private val context: Context) {
     }
 
     fun originals(uris: List<Uri>): List<File> {
-        var remaining = 12 * 1024 * 1024
+        var remaining = MAX_ORIGINAL
         return uris.map { uri ->
             val bytes = context.contentResolver.openInputStream(uri)!!.use { it.limited(remaining) }
+            require(bytes.isNotEmpty())
             remaining -= bytes.size
             val ext = if (bytes.take(4).toByteArray().decodeToString() == "%PDF") ".pdf" else ".img"
             File(folder, bytes.digest() + ext).also { it.writeBytes(bytes) }
         }.distinct()
     }
 
-    fun backup(stream: OutputStream, json: String) {
-        ZipOutputStream(stream).use { zip ->
-            zip.putNextEntry(ZipEntry("catalog.json"))
-            zip.write(json.toByteArray())
-            val bills = JSONObject(json).getJSONArray("bills")
-            val names = mutableSetOf<String>()
+    private fun attachments(json: String): Set<String> {
+        val catalog = JSONObject(json)
+        val version = catalog.getInt("version")
+        require(version in 1..2)
+        if (version == 1) return emptySet()
+        val bills = catalog.getJSONArray("bills")
+        return buildSet {
             repeat(bills.length()) { i ->
                 val files = bills.getJSONObject(i).getJSONObject("draft").getJSONArray("files")
-                repeat(files.length()) { names += files.getString(it) }
+                repeat(files.length()) {
+                    val name = files.getString(it)
+                    require(filename.matches(name))
+                    add(name)
+                    require(size <= MAX_FILES)
+                }
             }
+        }
+    }
+
+    // Apply identical limits in both directions. Never silently export damaged originals.
+    private fun transfer(input: InputStream, out: OutputStream, name: String, budget: Int): Int {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(16384)
+        var size = 0
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            size += n
+            require(size <= minOf(budget, MAX_ORIGINAL))
+            digest.update(buffer, 0, n)
+            out.write(buffer, 0, n)
+        }
+        require(size > 0 && digest.digest().joinToString("") { "%02x".format(it) } == name.substringBefore('.'))
+        return size
+    }
+
+    fun backup(stream: OutputStream, json: String) {
+        val names = attachments(json)
+        val catalog = json.toByteArray()
+        require(catalog.size <= MAX_CATALOG)
+        ZipOutputStream(stream).use { zip ->
+            zip.putNextEntry(ZipEntry("catalog.json"))
+            zip.write(catalog)
+            var budget = MAX_TOTAL
             names.forEach { name ->
-                require(filename.matches(name))
                 zip.putNextEntry(ZipEntry(name))
-                File(folder, name).inputStream().use { it.copyTo(zip) }
+                budget -= File(folder, name).inputStream().use { transfer(it, zip, name, budget) }
             }
         }
     }
@@ -74,25 +108,44 @@ class ShopFiles(private val context: Context) {
         stream.mark(4)
         val zipped = stream.read() == 80 && stream.read() == 75
         stream.reset()
-        if (!zipped) return stream.limited(64 * 1024 * 1024).decodeToString()
-        var json: String? = null
-        ZipInputStream(stream).use { zip ->
-            var budget = 1024 * 1024 * 1024
-            while (true) {
-                val name = zip.nextEntry?.name ?: break
-                if (name == "catalog.json") {
-                    require(json == null)
-                    json = zip.limited(64 * 1024 * 1024).decodeToString()
-                } else {
-                    require(filename.matches(name))
-                    val bytes = zip.limited(minOf(budget, 12 * 1024 * 1024))
-                    budget -= bytes.size
-                    require(bytes.digest() == name.substringBefore('.'))
-                    File(folder, name).writeBytes(bytes)
+        if (!zipped) {
+            val json = stream.limited(MAX_CATALOG).decodeToString(throwOnInvalidSequence = true)
+            require(attachments(json).all { File(folder, it).isFile })
+            return json
+        }
+        val stage = File(context.cacheDir, "restore-" + java.util.UUID.randomUUID())
+        check(stage.mkdir())
+        try {
+            var json: String? = null
+            val names = mutableSetOf<String>()
+            ZipInputStream(stream).use { zip ->
+                var budget = MAX_TOTAL
+                while (true) {
+                    val name = zip.nextEntry?.name ?: break
+                    if (name == "catalog.json") {
+                        require(json == null)
+                        json = zip.limited(MAX_CATALOG).decodeToString(throwOnInvalidSequence = true)
+                    } else {
+                        require(filename.matches(name) && names.add(name) && names.size <= MAX_FILES)
+                        budget -= File(stage, name).outputStream().use { transfer(zip, it, name, budget) }
+                    }
                 }
             }
+            val catalog = requireNotNull(json)
+            require(attachments(catalog) == names)
+            // Move only verified, content-addressed files. Never truncate a live attachment.
+            names.forEach { check(File(stage, it).renameTo(File(folder, it))) }
+            return catalog
+        } finally {
+            stage.deleteRecursively()
         }
-        return requireNotNull(json)
+    }
+
+    private companion object {
+        const val MAX_FILES = 10000
+        const val MAX_CATALOG = 64 * 1024 * 1024
+        const val MAX_ORIGINAL = 12 * 1024 * 1024
+        const val MAX_TOTAL = 1024 * 1024 * 1024
     }
 }
 
