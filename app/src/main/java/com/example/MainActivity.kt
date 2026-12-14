@@ -268,6 +268,7 @@ private fun TaseerahApp(
     if (showPinDialog && uiState.ready) {
         OwnerPinDialog(
             onDismiss = { showPinDialog = false },
+            setup = uiState.setup,
             onVerifyPin = viewModel::unlockOwnerMode
         )
     }

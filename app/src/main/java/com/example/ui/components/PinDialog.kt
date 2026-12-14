@@ -22,6 +22,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,17 +44,29 @@ import com.example.ui.theme.TextMuted
 @Composable
 fun OwnerPinDialog(
     onDismiss: () -> Unit,
-    onVerifyPin: (String) -> Boolean
+    setup: Boolean,
+    onVerifyPin: suspend (String) -> Boolean
 ) {
     var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var repeat by remember { mutableStateOf("") }
     fun submit() {
-        if (onVerifyPin(pin)) {
-            onDismiss()
-        } else {
-            errorMessage = "رمز الدخول غير صحيح، حاول مرة أخرى"
-            pin = ""
+        if (busy) return
+        if (setup && (repeat != pin || pin.length !in 4..8)) {
+            errorMessage = "اكتب الرمز نفسه مرتين من 4 إلى 8 أرقام"
+            return
+        }
+        busy = true
+        scope.launch {
+            if (runCatching { onVerifyPin(pin) }.getOrDefault(false)) onDismiss()
+            else {
+                errorMessage = "تعذّر الدخول. بعد خمس محاولات انتظر 30 ثانية"
+                pin = ""
+            }
+            busy = false
         }
     }
 
@@ -69,7 +83,7 @@ fun OwnerPinDialog(
         },
         title = {
             Text(
-                text = "الدخول لوضع المالك",
+                text = if (setup) "إنشاء رمز المالك" else "الدخول لوضع المالك",
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center
             )
@@ -87,7 +101,7 @@ fun OwnerPinDialog(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "أدخل رمز المالك لعرض التكاليف",
+                    text = if (setup) "اختر رمزاً خاصاً بك قبل تسليم الجهاز للبائع" else "أدخل رمز المالك لعرض التكاليف",
                     style = MaterialTheme.typography.labelMedium,
                     color = NavyPrimary,
                     fontWeight = FontWeight.Bold
@@ -114,6 +128,12 @@ fun OwnerPinDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("owner_pin_input")
+                )
+                if (setup) OutlinedTextField(
+                    value = repeat, onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) repeat = it },
+                    label = { Text("تأكيد رمز المالك") }, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth().testTag("owner_pin_repeat")
                 )
                 if (errorMessage != null) {
                     Spacer(modifier = Modifier.height(6.dp))

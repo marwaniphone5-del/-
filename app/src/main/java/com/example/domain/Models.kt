@@ -39,7 +39,7 @@ data class AppSettings(
     val sarToYerRate: Double = 430.0,
     val usdToYerRate: Double = 1620.0,
     val yerRounding: YerRoundingMode = YerRoundingMode.NEAREST_50,
-    val ownerPin: String = "1234"
+    val ownerPin: String = ""
 ) {
     companion object {
         const val DEFAULT_STORE_ID = "store_yemen_001"
@@ -102,16 +102,4 @@ data class ComputedUnitPricing(
     val actualProfitMarginPercent: Double,
     val netCostInYer: Double,
     val netCostPerPieceInYer: Double
-)
-
-data class ScannedInvoiceItem(
-    val id: String = UUID.randomUUID().toString(),
-    val name: String,
-    val category: String,
-    val unitName: String,
-    val quantity: Int,
-    val piecesPerUnit: Int,
-    val purchasePrice: Double,
-    val manualSellingPrice: Double? = null,
-    val selected: Boolean = true
 )

@@ -66,6 +66,7 @@ import com.example.data.local.SeedData
 import com.example.domain.AppSettings
 import com.example.domain.PricingEngine
 import com.example.domain.Product
+import com.example.domain.latinDigits
 import com.example.domain.ProductUnit
 import com.example.domain.ProductWithDetails
 import com.example.domain.Supplier
@@ -131,9 +132,9 @@ fun ProductEditorDialog(
                             id = u.id,
                             unitName = u.unitName,
                             piecesPerUnit = u.piecesPerUnit.toString(),
-                            purchasePrice = PricingEngine.formatNumber(u.purchasePrice, true).replace(",", ""),
+                            purchasePrice = u.purchasePrice.toString(),
                             manualSellingPrice = u.manualSellingPrice?.let {
-                                PricingEngine.formatNumber(it, true).replace(",", "")
+                                it.toString()
                             } ?: ""
                         )
                     )
@@ -494,7 +495,7 @@ fun ProductEditorDialog(
                                             OutlinedTextField(
                                                 value = row.purchasePrice,
                                                 onValueChange = {
-                                                    unitRows[index] = row.copy(purchasePrice = it)
+                                                    unitRows[index] = row.copy(purchasePrice = it.latinDigits())
                                                     validationError = null
                                                 },
                                                 label = {
@@ -508,7 +509,7 @@ fun ProductEditorDialog(
                                             )
                                             OutlinedTextField(
                                                 value = row.manualSellingPrice,
-                                                onValueChange = { unitRows[index] = row.copy(manualSellingPrice = it) },
+                                                onValueChange = { unitRows[index] = row.copy(manualSellingPrice = it.latinDigits()) },
                                                 label = { Text("بيع (ر.ي)") },
                                                 placeholder = { Text("غير محدد") },
                                                 singleLine = true,
@@ -627,6 +628,16 @@ fun ProductEditorDialog(
                             }
                             if (selectedSupplierId.isBlank()) {
                                 validationError = "يرجى اختيار التاجر أولاً"
+                                return@Button
+                            }
+                            if (unitRows.any { row ->
+                                val price = row.purchasePrice.toDoubleOrNull()
+                                val sale = row.manualSellingPrice.toDoubleOrNull()
+                                price == null || !price.isFinite() || price <= 0 ||
+                                    (row.piecesPerUnit.toIntOrNull() ?: 0) !in 1..1000000 ||
+                                    (row.manualSellingPrice.isNotBlank() && (sale == null || !sale.isFinite() || sale <= 0))
+                            }) {
+                                validationError = "راجع عدد الحبات وأسعار الوحدات، واترك البيع فارغاً إن لم تحدده"
                                 return@Button
                             }
                             val builtUnits = unitRows.mapIndexedNotNull { idx, r ->

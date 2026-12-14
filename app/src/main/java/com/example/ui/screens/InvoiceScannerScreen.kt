@@ -68,11 +68,18 @@ fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
         bill?.costs.orEmpty().associate { cost ->
             val match = match(cost.row, state.allProducts)
             val old = state.offers[cost.productId]?.find { it.bill.supplierId == s.id }
-            val status = if (match.review || cost.row.uncertain) Movement.CHECK else
-                movement(old?.yer, cost.netPiece * requireNotNull(bill).rate)
+            val status = when {
+                match.review || cost.row.uncertain -> Movement.CHECK
+                old != null && old.bill.draft.currency == bill?.draft?.currency &&
+                    movement(old.cost.grossPiece, cost.grossPiece) != Movement.SAME ->
+                    movement(old.cost.grossPiece, cost.grossPiece)
+                else -> movement(old?.yer, cost.netPiece * requireNotNull(bill).rate)
+            }
             cost.row.id to Review(cost, old, status)
         }
     }
+    var verified by remember(d?.id, s.id) { mutableStateOf(false) }
+    val needsCheck = d != null && d.files.isNotEmpty()
     var filter by remember(d?.id) { mutableStateOf<Movement?>(null) }
     val scroll = rememberLazyListState()
     LaunchedEffect(d?.id) { scroll.scrollToItem(0) }
@@ -161,8 +168,9 @@ fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
                     val message = calculation?.exceptionOrNull()?.message ?: check ?: scan.error
                     if (message.isNotEmpty()) Text(message, color = DangerRed)
                     if (bill != null) Title("${d.lines.size} أصناف  •  ${yer(bill.total * bill.rate)}")
+                    if (needsCheck) Tick("راجعت التاجر والعملة والخصومات ومجموع الفاتورة", verified) { verified = it }
                     Button({ bill?.let(vm::commit) }, Modifier.fillMaxWidth().testTag("commit_invoice"),
-                        enabled = bill != null && duplicate == null && check == null && filter == null) {
+                        enabled = bill != null && duplicate == null && check == null && filter == null && (!needsCheck || verified)) {
                         Text(if (filter == null) "اعتماد الفاتورة وحفظ التكلفة" else "اعرض الكل قبل الاعتماد")
                     }
                 }
@@ -209,7 +217,14 @@ private fun ReviewLine(r: PurchaseLine, state: TaseerahUiState, b: Bill?, review
     var search by remember { mutableStateOf("") }
     Panel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Title(review?.status?.label ?: "بيانات الصنف")
+            val source = if (review?.old != null &&
+                review.old.bill.draft.currency == b?.draft?.currency &&
+                movement(review.old.cost.grossPiece, review.cost.grossPiece) != Movement.SAME) "الشراء" else "الصافي"
+            Title(when (review?.status) {
+                Movement.UP -> "ارتفع $source"
+                Movement.DOWN -> "انخفض $source"
+                else -> review?.status?.label ?: "بيانات الصنف"
+            })
             TextButton(remove) { Text("إزالة", color = DangerRed) }
         }
         Field("الاسم مع الحجم والنوع", r.name) { update(r.copy(name = it, link = "")) }

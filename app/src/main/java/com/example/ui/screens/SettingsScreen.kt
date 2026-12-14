@@ -73,7 +73,7 @@ fun SettingsScreen(
     uiState: TaseerahUiState,
     onUpdateRates: (Double, Double) -> Unit,
     onSetYerRounding: (YerRoundingMode) -> Unit,
-    onUpdatePin: (String, String) -> Boolean,
+    onUpdatePin: suspend (String, String) -> Boolean,
     vm: com.example.ui.TaseerahViewModel,
     onNotify: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -83,7 +83,7 @@ fun SettingsScreen(
 
     var sarRateText by remember { mutableStateOf("") }
     var usdRateText by remember { mutableStateOf("") }
-    var storeIdText by remember { mutableStateOf("") }
+
     var currentPin by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
@@ -91,7 +91,7 @@ fun SettingsScreen(
     LaunchedEffect(uiState.settings) {
         sarRateText = PricingEngine.formatNumber(uiState.settings.sarToYerRate, true).replace(",", "")
         usdRateText = PricingEngine.formatNumber(uiState.settings.usdToYerRate, true).replace(",", "")
-        storeIdText = uiState.settings.storeId
+
     }
 
     LazyColumn(
@@ -157,7 +157,7 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "التقريب التلقائي لسعر البيع بالريال اليمني (YER):",
+                    text = "التقريب الافتراضي عند تعديل أسعار البيع جماعياً",
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
@@ -247,12 +247,14 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = {
-                        if (onUpdatePin(currentPin, newPin)) {
-                            currentPin = ""
-                            newPin = ""
-                            pinError = null
-                        } else {
-                            pinError = "الرمز الحالي غير صحيح أو الرمز الجديد أقل من 4 أرقام"
+                        scope.launch {
+                            if (onUpdatePin(currentPin, newPin)) {
+                                currentPin = ""
+                                newPin = ""
+                                pinError = null
+                            } else {
+                                pinError = "الرمز الحالي غير صحيح أو الرمز الجديد أقل من 4 أرقام"
+                            }
                         }
                     },
                     shape = RoundedCornerShape(12.dp),

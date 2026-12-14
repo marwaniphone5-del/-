@@ -79,7 +79,7 @@ fun ProductDetails(p: ProductWithDetails, state: TaseerahUiState, supplier: Stri
             Field("${u.unitName} باليمني", prices[i], true) { prices[i] = it }
             val price = prices[i].amount()
             if (offer != null && price > 0) {
-                val profit = price - offer.yer * u.piecesPerUnit
+                val profit = price - offer.unitYer(u)
                 Text("ربح الوحدة ${yer(profit)}", color = if (profit < 0) DangerRed else EmeraldPriceDark)
             }
         }
@@ -88,7 +88,7 @@ fun ProductDetails(p: ProductWithDetails, state: TaseerahUiState, supplier: Stri
         Title("سجل التكلفة للحبة")
         history.forEach {
             val b = it.bill
-            val label = if (b.opening) "إدخال يدوي" else "${b.draft.date}  •  ${b.draft.number}"
+            val label = if (b.opening) "إدخال يدوي • ${b.draft.date}" else "${b.draft.date}  •  ${b.draft.number}"
             Text("$label  •  ${b.supplierName}  •  ${yer(it.yer)}",
                 Modifier.clickable(enabled = !b.opening) { bill = b }.padding(vertical = 6.dp))
         }

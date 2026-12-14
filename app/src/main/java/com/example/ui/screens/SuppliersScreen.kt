@@ -112,7 +112,7 @@ fun SuppliersScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "حدّد عملة الشراء، خصم الفاتورة، الخصم السنوي، وهامش الربح لكل مورد لحساب الأسعار تلقائياً.",
+                        text = "الخصم السنوي متوقع ولا يُخصم من تكلفة الفاتورة. يحدد المالك سعر البيع لكل وحدة.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
                     )

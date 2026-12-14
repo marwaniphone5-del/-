@@ -3,12 +3,13 @@ package com.example.domain
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.UUID
+import java.util.Locale
 import kotlin.math.abs
 
 fun String.latinDigits() = map { it.digitToIntOrNull()?.digitToChar() ?: it }
     .joinToString("").replace('٫', '.').replace("٬", "")
 
-fun String.normalized() = latinDigits().lowercase().replace(Regex("[أإآ]"), "ا")
+fun String.normalized() = latinDigits().lowercase(Locale.ROOT).replace(Regex("[أإآ]"), "ا")
     .replace(Regex("[\\u064B-\\u065Fـ]"), "").replace(Regex("[^\\p{L}\\p{N}.]+"), " ").trim()
 
 fun String.codes() = latinDigits().split(Regex("[,،;\\s]+")).filter(String::isNotBlank).distinct()
@@ -70,7 +71,8 @@ data class Bill(
     val draft: BillDraft,
     val costs: List<Cost>,
     val saved: Long = System.currentTimeMillis(),
-    val opening: Boolean = false
+    val opening: Boolean = false,
+    val manualUnits: Map<String, Double>? = null
 ) {
     val rate get() = draft.rate.toDouble()
     val total get() = costs.sumOf { it.net }
@@ -89,6 +91,7 @@ data class Bill(
 
 data class Offer(val bill: Bill, val cost: Cost) {
     val yer get() = cost.netPiece * bill.rate
+    fun unitYer(unit: ProductUnit) = bill.manualUnits?.get(unit.id) ?: yer * unit.piecesPerUnit
     fun current(settings: AppSettings) = PricingEngine.toYer(cost.netPiece, bill.draft.currency, settings)
 }
 
@@ -108,6 +111,21 @@ fun movement(old: Double?, now: Double): Movement = when {
 
 data class Match(val id: String?, val review: Boolean, val suggestions: List<ProductWithDetails>)
 
+private fun sizeKey(text: String): List<String> =
+    Regex("""[0-9]+(?:[.][0-9]+)?\s*(?:ملل?|ملي|لتر|جرام|غرام|جم|كجم|ml|kg|g|l)""")
+        .findAll(text.normalized()).map { it.value.replace(" ", "").replace("ml", "مل") }.toList()
+
+private fun similar(a: String, b: String): Boolean {
+    if (a.length < 4 || b.length < 4 || abs(a.length - b.length) > 1) return false
+    val index = a.commonPrefixWith(b).length
+    if (index == minOf(a.length,b.length)) return true
+    return when {
+        a.length > b.length -> a.drop(index + 1) == b.drop(index)
+        a.length < b.length -> b.drop(index + 1) == a.drop(index)
+        else -> a.drop(index + 1) == b.drop(index + 1)
+    }
+}
+
 fun match(row: PurchaseLine, products: List<ProductWithDetails>): Match {
     val name = row.name.normalized()
     val byCode = products.filter { p -> p.product.barcode.codes().any { it in row.barcode.codes() } }
@@ -116,7 +134,7 @@ fun match(row: PurchaseLine, products: List<ProductWithDetails>): Match {
     val near = products.filter { p ->
         val other = p.product.name.normalized()
         name.isNotEmpty() && (name.contains(other) || other.contains(name) ||
-            words.any { it in other.split(" ") })
+            similar(name, other) || words.any { it in other.split(" ") })
     }
     val suggestions = (byCode + exact + near).distinctBy { it.product.id }
     fun result(id: String?, review: Boolean) = Match(id, review, suggestions)
@@ -125,14 +143,17 @@ fun match(row: PurchaseLine, products: List<ProductWithDetails>): Match {
         byCode.any { it.product.id != row.link })
     val candidate = (byCode.ifEmpty { exact }).singleOrNull() ?: return result(null, suggestions.isNotEmpty())
     val p = candidate.product
-    val conflict = p.name.normalized() != name ||
+    val rowSize = sizeKey(row.name + " " + row.unit)
+    val knownSizes = sizeKey(p.name + " " + candidate.units.joinToString(" ") { it.unitName })
+    val conflict = (rowSize.isNotEmpty() && knownSizes.isNotEmpty() && rowSize.any { it !in knownSizes }) ||
+        p.name.normalized() != name ||
         (row.barcode.isNotBlank() && p.barcode.isNotBlank() && byCode.isEmpty()) ||
         (row.category != "عام" && row.category.normalized() != p.category.normalized()) ||
         candidate.units.none { it.piecesPerUnit == row.pieces.toIntOrNull() }
     return result(p.id, conflict)
 }
 
-private fun Double.dec() = BigDecimal.valueOf(this)
+private fun Double.decimalValue() = BigDecimal.valueOf(this)
 private fun BigDecimal.money() = setScale(2, RoundingMode.HALF_UP)
 private fun String.count(min: Int) = toIntOrNull()?.takeIf { it in min..1000000 }
     ?: error("راجع الكمية وعدد الحبات والبونص")
@@ -140,7 +161,7 @@ private fun String.count(min: Int) = toIntOrNull()?.takeIf { it in min..1000000 
 private fun BigDecimal.deduction(input: String, percent: Boolean): BigDecimal {
     val amount = input.amount()
     require(amount >= 0 && (!percent || amount <= 100)) { "راجع قيمة الخصم" }
-    val value = (if (percent) multiply(amount.dec()).movePointLeft(2) else amount.dec()).money()
+    val value = (if (percent) multiply(amount.decimalValue()).movePointLeft(2) else amount.decimalValue()).money()
     require(value <= this) { "الخصم أكبر من المبلغ" }
     return value
 }
@@ -157,7 +178,7 @@ fun calculate(draft: BillDraft, supplier: Supplier, products: List<ProductWithDe
             row.price.amount() > 0 && row.price.amount() <= 1e12) { "أكمل اسم الصنف والوحدة وسعر الشراء" }
         row.pieces.count(1)
         row.freePieces.count(0)
-        val gross = row.price.amount().dec().multiply(row.quantity.count(1).toBigDecimal()).money()
+        val gross = row.price.amount().decimalValue().multiply(row.quantity.count(1).toBigDecimal()).money()
         val discount = if (draft.pricesAreNet) BigDecimal.ZERO else gross.deduction(row.discount, row.percent)
         val found = match(row, products)
         val id = found.id ?: row.id
@@ -167,17 +188,17 @@ fun calculate(draft: BillDraft, supplier: Supplier, products: List<ProductWithDe
         }
         Cost(id, row, gross.toDouble(), discount.toDouble(), 0.0, (gross - discount).toDouble())
     }
-    val base = rows.filter { it.row.eligible }.sumOf { it.net.dec() }
+    val base = rows.filter { it.row.eligible }.sumOf { it.net.decimalValue() }
     val discount = if (draft.pricesAreNet) BigDecimal.ZERO else base.deduction(draft.discount, draft.percent)
     var running = BigDecimal.ZERO
     var allocated = BigDecimal.ZERO
     val costs = rows.map { cost ->
         if (!cost.row.eligible || base.signum() == 0) cost else {
-            running += cost.net.dec()
+            running += cost.net.decimalValue()
             val due = discount.multiply(running).divide(base, 2, RoundingMode.HALF_UP)
             val share = due - allocated
             allocated = due
-            cost.copy(share = share.toDouble(), net = (cost.net.dec() - share).toDouble())
+            cost.copy(share = share.toDouble(), net = (cost.net.decimalValue() - share).toDouble())
         }
     }
     return Bill(supplier.id, supplier.name, draft, costs)
@@ -195,7 +216,9 @@ fun openingBill(p: ProductWithDetails, settings: AppSettings): Bill? {
     val row = PurchaseLine(name = p.product.name, category = p.product.category, unit = unit.unitName,
         price = unit.purchasePrice.toString(), pieces = unit.piecesPerUnit.toString(), link = p.product.id)
     val currency = supplier.defaultCurrency
-    val draft = BillDraft(currency = currency, rate = PricingEngine.toYer(1.0, currency, settings).toString(),
+    val draft = BillDraft(date = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        .format(java.util.Date(p.product.updatedAt)), currency = currency, rate = PricingEngine.toYer(1.0, currency, settings).toString(),
         discount = supplier.invoiceDiscountPercent.toString(), lines = listOf(row))
-    return calculate(draft, supplier, listOf(p)).copy(opening = true)
+    return calculate(draft, supplier, listOf(p)).copy(opening = true,
+        manualUnits = p.units.associate { it.id to PricingEngine.computeUnitPricing(it, supplier, settings).netCostInYer })
 }

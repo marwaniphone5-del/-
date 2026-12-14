@@ -38,7 +38,7 @@ class SettingsDataStore(private val context: Context) {
             sarToYerRate = prefs[Keys.SAR_TO_YER] ?: 430.0,
             usdToYerRate = prefs[Keys.USD_TO_YER] ?: 1620.0,
             yerRounding = YerRoundingMode.fromString(prefs[Keys.YER_ROUNDING]),
-            ownerPin = prefs[Keys.OWNER_PIN] ?: "1234"
+            ownerPin = prefs[Keys.OWNER_PIN].orEmpty()
         )
     }
 

@@ -103,7 +103,8 @@ private fun sales(products: List<ProductWithDetails>) =
     }
 
 fun pricePdf(stream: OutputStream, products: List<ProductWithDetails>) {
-    PdfDocument().use { pdf ->
+    val pdf = PdfDocument()
+    try {
         val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f; textAlign = Paint.Align.RIGHT }
         val rows = sales(products)
         rows.drop(1).chunked(32).forEachIndexed { index, part ->
@@ -120,7 +121,7 @@ fun pricePdf(stream: OutputStream, products: List<ProductWithDetails>) {
             pdf.finishPage(page)
         }
         pdf.writeTo(stream)
-    }
+    } finally { pdf.close() }
 }
 
 fun priceExcel(stream: OutputStream, products: List<ProductWithDetails>) {

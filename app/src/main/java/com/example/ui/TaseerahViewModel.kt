@@ -28,6 +28,7 @@ data class TaseerahUiState(
     val offers: Map<String, List<Offer>> = emptyMap(),
     val sync: SyncState = SyncState(),
     val startupError: String? = null,
+    val setup: Boolean = false,
     val ready: Boolean = false
 )
 
@@ -73,7 +74,7 @@ class TaseerahViewModel(application: Application) : AndroidViewModel(application
         val bills = if (owner) data.bills else emptyList()
         TaseerahUiState(if (owner) data.settings.copy(ownerPin = "") else AppSettings(ownerPin = ""),
             mode, if (owner) page else AppTab.CATALOG, if (owner) data.vendors else emptyList(),
-            items, items.map { it.product.category }.distinct().sorted(), bills, bills.history(), cloud, ready = true)
+            items, items.map { it.product.category }.distinct().sorted(), bills, bills.history(), cloud, setup = data.settings.ownerPin.isEmpty(), ready = true)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, TaseerahUiState())
 
     init {
@@ -103,8 +104,26 @@ class TaseerahViewModel(application: Application) : AndroidViewModel(application
         if (role.value == UserRole.OWNER || value == AppTab.CATALOG) tab.value = value
     }
 
-    fun unlockOwnerMode(pin: String): Boolean {
-        if (!uiState.value.ready || pin.trim() != catalog.value?.settings?.ownerPin) return false
+    private var failures = 0
+    private var lockedUntil = 0L
+
+    suspend fun unlockOwnerMode(pin: String): Boolean {
+        val saved = catalog.value?.settings?.ownerPin ?: return false
+        if (!uiState.value.ready || pin.length !in 4..8 || !pin.all(Char::isDigit) ||
+            android.os.SystemClock.elapsedRealtime() < lockedUntil) return false
+        if (saved.isNotEmpty() && !withContext(Dispatchers.Default) { OwnerCode.matches(pin, saved) }) {
+            if (++failures >= 5) {
+                lockedUntil = android.os.SystemClock.elapsedRealtime() + 30000
+                failures = 0
+            }
+            return false
+        }
+        if (!saved.startsWith("v2:")) {
+            val encoded = withContext(Dispatchers.Default) { OwnerCode.encode(pin) }
+            repository.updateOwnerPin(encoded)
+            catalog.first { it?.settings?.ownerPin == encoded }
+        }
+        failures = 0
         query.value = ""
         role.value = UserRole.OWNER
         return true
@@ -155,9 +174,14 @@ class TaseerahViewModel(application: Application) : AndroidViewModel(application
         repository.updateRates(sar, usd)
     }
     fun setYerRounding(value: YerRoundingMode) = edit("تم حفظ التقريب") { repository.setYerRounding(value) }
-    fun updateOwnerPin(current: String, new: String): Boolean {
-        if (current != catalog.value?.settings?.ownerPin || new.length !in 4..8 || !new.all(Char::isDigit)) return false
-        edit("تم تغيير الرمز") { repository.updateOwnerPin(new) }
+    suspend fun updateOwnerPin(current: String, new: String): Boolean {
+        val saved = catalog.value?.settings?.ownerPin ?: return false
+        if (role.value != UserRole.OWNER || new.length !in 4..8 || !new.all(Char::isDigit)) return false
+        if (!withContext(Dispatchers.Default) { OwnerCode.matches(current, saved) }) return false
+        val encoded = withContext(Dispatchers.Default) { OwnerCode.encode(new) }
+        repository.updateOwnerPin(encoded)
+        catalog.first { it?.settings?.ownerPin == encoded }
+        events.tryEmit("تم تغيير رمز المالك")
         return true
     }
     fun saveSupplier(s: Supplier) = edit("تم حفظ التاجر") { repository.saveSupplier(s) }

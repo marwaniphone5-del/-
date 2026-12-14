@@ -119,7 +119,7 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                 val last = history.firstOrNull()
                 val prior = history.drop(1).find { it.bill.supplierId == last?.bill?.supplierId }
                 last != null && ((prior != null && movement(prior.yer, last.yer) != Movement.SAME) ||
-                    p.units.any { u -> u.manualSellingPrice?.let { it <= last.yer * u.piecesPerUnit } == true })
+                    p.units.any { u -> u.manualSellingPrice?.let { it <= last.unitYer(u) } == true })
             }) &&
             (query.isBlank() || item.name.normalized().contains(query.normalized()) ||
                 item.barcode.codes().any { it.contains(query.latinDigits().trim()) } ||
@@ -231,7 +231,7 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                             p.units.forEach { u ->
                                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(u.unitName, Modifier.weight(1f))
-                                    val price = if (owner) offer?.yer?.times(u.piecesPerUnit) else u.manualSellingPrice
+                                    val price = if (owner) offer?.unitYer(u) else u.manualSellingPrice
                                     Text(price?.let(::yer) ?: if (owner) "تكلفة غير محددة" else "لم يُحدَّد سعر البيع",
                                         color = EmeraldPriceDark, fontWeight = FontWeight.Bold)
                                 }
@@ -240,7 +240,7 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                             if (owner && mode == "تنبيهات الأسعار" && offer != null) {
                                 val prior = history.drop(1).find { it.bill.supplierId == offer.bill.supplierId }
                                 if (prior != null) Text("تكلفة الحبة من ${yer(prior.yer)} إلى ${yer(offer.yer)}")
-                                if (p.units.any { (it.manualSellingPrice ?: Double.MAX_VALUE) <= offer.yer * it.piecesPerUnit })
+                                if (p.units.any { (it.manualSellingPrice ?: Double.MAX_VALUE) <= offer.unitYer(it) })
                                     Text("سعر البيع لا يتجاوز التكلفة", color = DangerRed)
                             }
                         }

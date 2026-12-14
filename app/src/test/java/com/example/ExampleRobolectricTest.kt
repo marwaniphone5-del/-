@@ -45,6 +45,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("nav_tab_settings").assertDoesNotExist()
         composeTestRule.onNodeWithTag("role_toggle_button").performClick()
         composeTestRule.onNodeWithTag("owner_pin_input").performTextInput("1234")
+        composeTestRule.onNodeWithTag("owner_pin_repeat").performTextInput("1234")
         composeTestRule.onNodeWithTag("owner_pin_confirm_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5000) {
             composeTestRule.onAllNodesWithTag("nav_tab_invoice_scanner").fetchSemanticsNodes().isNotEmpty()

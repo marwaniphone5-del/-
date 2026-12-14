@@ -1,12 +1,8 @@
 package com.example.data.ai
 
-import android.graphics.Bitmap
 import android.util.Log
-import com.example.domain.CurrencyCode
 import com.example.domain.*
 import java.io.File
-import android.webkit.MimeTypeMap
-import com.example.domain.Supplier
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -24,8 +20,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 private const val TAG = "InvoiceScannerService"
 private const val PRIMARY_TIMEOUT_MS = 90_000L
