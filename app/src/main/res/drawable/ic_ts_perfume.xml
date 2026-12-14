@@ -14,5 +14,5 @@
   <path android:pathData="M31 9H65C69 9 71 12 71 16V26C71 29 69 31 66 31H30C27 31 25 29 25 26V16C25 12 27 9 31 9Z" android:fillColor="#202B42" />
   <path android:pathData="M31 9H65C68 9 70 11 71 14H25C26 11 28 9 31 9Z" android:fillColor="#36445D" />
   <path android:pathData="M63 14H71V26C71 29 69 31 66 31H63V14Z" android:fillColor="#141F34" />
-  <path android:pathData="M61 14 62.5 18.5 67 20 62.5 21.5 61 26 59.5 21.5 55 20 59.5 18.5 61 14Z" android:fillColor="white" />
+  <path android:pathData="M61 14 62.5 18.5 67 20 62.5 21.5 61 26 59.5 21.5 55 20 59.5 18.5 61 14Z" android:fillColor="#FFFFFF />
 </vector>
