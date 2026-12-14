@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /priceLists/{owner} {
+      function isOwner() { return request.auth != null && request.auth.uid == owner; }
+      allow get: if isOwner() || (request.auth != null &&
+        exists(/databases/$(database)/documents/priceLists/$(owner)/readers/$(request.auth.uid)));
+      allow create, update: if isOwner() && request.resource.data.keys().hasOnly(['sales','updated'])
+        && request.resource.data.sales is map && request.resource.data.updated is int;
+      allow delete: if isOwner();
+      match /readers/{device} {
+        allow read, write: if isOwner();
+      }
+    }
+  }
+}

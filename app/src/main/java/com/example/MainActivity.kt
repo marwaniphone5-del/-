@@ -36,6 +36,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.material3.*
+import com.example.ui.screens.SyncPanel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +98,7 @@ private fun TaseerahApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    var pair by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
     var showBarcodeSearchDialog by remember { mutableStateOf(false) }
     var showAddProductDialog by remember { mutableStateOf(false) }
@@ -117,9 +121,10 @@ private fun TaseerahApp(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopCurrencyHeader(
-                settings = uiState.settings,
+
                 role = uiState.role,
-                onSelectCurrency = viewModel::setActiveCurrency,
+                onPair = { pair = true },
+
                 onRoleToggleClick = {
                     if (uiState.role == UserRole.OWNER) {
                         viewModel.switchToStaffMode()
@@ -185,7 +190,9 @@ private fun TaseerahApp(
                 .padding(innerPadding)
         }
         Box(modifier = contentModifier) {
-            if (uiState.startupError != null) {
+            if (!uiState.ready && uiState.startupError == null) {
+                CircularProgressIndicator(Modifier.align(Alignment.Center))
+            } else if (uiState.startupError != null) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -214,17 +221,12 @@ private fun TaseerahApp(
             } else {
                 when (uiState.activeTab) {
                 AppTab.CATALOG -> {
-                    CatalogScreen(
-                        uiState = uiState,
-                        onSearchQueryChange = viewModel::updateSearchQuery,
-                        onOpenBarcodeScanner = { showBarcodeSearchDialog = true },
-                        onSelectCategory = viewModel::selectCategory,
-                        onClearSupplierFilter = { viewModel.filterBySupplier(null) },
-                        onFilterBySupplier = viewModel::filterBySupplier,
-                        onAddProductClick = { showAddProductDialog = true },
-                        onEditProductClick = { editingProduct = it },
-                        onDeleteProduct = viewModel::deleteProduct
-                    )
+                    key(uiState.role, uiState.sync.owner) {
+                        CatalogScreen(uiState, viewModel,
+                            onOpenBarcodeScanner = { showBarcodeSearchDialog = true },
+                            onAddProductClick = { showAddProductDialog = true },
+                            onEditProductClick = { editingProduct = it })
+                    }
                 }
 
                 AppTab.SUPPLIERS -> {
@@ -237,16 +239,7 @@ private fun TaseerahApp(
                 }
 
                 AppTab.INVOICE_SCANNER -> {
-                    InvoiceScannerScreen(
-                        uiState = uiState,
-                        onSelectSupplier = viewModel::selectInvoiceSupplier,
-                        onScanBitmap = viewModel::scanInvoiceBitmap,
-                        onUpdateScannedItem = viewModel::updateScannedItem,
-                        onRemoveScannedItem = viewModel::removeScannedItem,
-                        onAddManualRow = viewModel::addManualScannedRow,
-                        onCommitItems = viewModel::commitScannedItemsToCatalog,
-                        onResetScanner = viewModel::resetInvoiceScanner
-                    )
+                    InvoiceScannerScreen(uiState, viewModel)
                 }
 
                 AppTab.SETTINGS -> {
@@ -255,10 +248,7 @@ private fun TaseerahApp(
                         onUpdateRates = viewModel::updateExchangeRates,
                         onSetYerRounding = viewModel::setYerRounding,
                         onUpdatePin = viewModel::updateOwnerPin,
-                        onUpdateStoreId = viewModel::updateStoreId,
-                        onExportBackupJson = viewModel::generateBackupJson,
-                        onImportBackupJson = viewModel::importBackupJson,
-                        onExportPriceListCsv = viewModel::generatePriceListCsv,
+                        vm = viewModel,
                         onNotify = { msg ->
                             scope.launch { snackbarHostState.showSnackbar(msg) }
                         }
@@ -269,7 +259,13 @@ private fun TaseerahApp(
         }
     }
 
-    if (showPinDialog) {
+    if (pair) AlertDialog(
+        onDismissRequest = { pair = false },
+        title = { Text("ربط جهاز البائع") },
+        text = { SyncPanel(viewModel.sync, uiState.sync, false) },
+        confirmButton = { TextButton(onClick = { pair = false }) { Text("إغلاق") } }
+    )
+    if (showPinDialog && uiState.ready) {
         OwnerPinDialog(
             onDismiss = { showPinDialog = false },
             onVerifyPin = viewModel::unlockOwnerMode
@@ -280,7 +276,7 @@ private fun TaseerahApp(
         BarcodeScannerDialog(
             onDismiss = { showBarcodeSearchDialog = false },
             onBarcodeDetected = { code ->
-                viewModel.updateSearchQuery(code)
+                viewModel.query.value = code
                 showBarcodeSearchDialog = false
             }
         )

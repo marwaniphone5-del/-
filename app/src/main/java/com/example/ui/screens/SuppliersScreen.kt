@@ -87,8 +87,10 @@ fun SuppliersScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var supplierToDelete by remember { mutableStateOf<Supplier?>(null) }
 
-    val productCountsBySupplier = remember(uiState.allProducts) {
-        uiState.allProducts.groupingBy { it.product.supplierId }.eachCount()
+    val productCountsBySupplier = remember(uiState.allProducts, uiState.offers) {
+        uiState.allProducts.flatMap { p ->
+            (uiState.offers[p.product.id].orEmpty().map { it.bill.supplierId } + p.product.supplierId).distinct()
+        }.groupingBy { it }.eachCount()
     }
 
     Box(

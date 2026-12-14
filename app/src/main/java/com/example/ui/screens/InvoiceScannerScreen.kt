@@ -1,759 +1,269 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui.screens
 
-import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import com.example.domain.*
+import com.example.domain.PricingEngine.formatNumber as num
+import com.example.ui.*
+import com.example.ui.components.ProductThumbnail
+import com.example.ui.theme.*
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.FileProvider
-import com.example.domain.AppSettings
-import com.example.domain.PricingEngine
-import com.example.domain.ProductUnit
-import com.example.domain.ScannedInvoiceItem
-import com.example.domain.Supplier
-import com.example.ui.InvoiceScanState
-import com.example.ui.TaseerahUiState
-import com.example.ui.theme.AppBackground
-import com.example.ui.theme.CardSurface
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.DangerSurface
-import com.example.ui.theme.DividerSubtle
-import com.example.ui.theme.EmeraldBorder
-import com.example.ui.theme.EmeraldPrice
-import com.example.ui.theme.EmeraldPriceDark
-import com.example.ui.theme.EmeraldSurface
-import com.example.ui.theme.NavyContainer
-import com.example.ui.theme.NavyPrimary
-import com.example.ui.theme.SubtleSurface
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InvoiceScannerScreen(
-    uiState: TaseerahUiState,
-    onSelectSupplier: (String) -> Unit,
-    onScanBitmap: (Bitmap) -> Unit,
-    onUpdateScannedItem: (ScannedInvoiceItem) -> Unit,
-    onRemoveScannedItem: (String) -> Unit,
-    onAddManualRow: () -> Unit,
-    onCommitItems: () -> Unit,
-    onResetScanner: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var supplierMenuExpanded by remember { mutableStateOf(false) }
-    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var decodeError by remember { mutableStateOf<String?>(null) }
-
-    val selectedSupplier = uiState.suppliers.firstOrNull {
-        it.id == uiState.selectedInvoiceSupplierId
-    } ?: uiState.suppliers.firstOrNull()
-
-    fun processImageUri(uri: Uri) {
-        decodeError = null
-        scope.launch {
-            val bitmap = withContext(Dispatchers.IO) {
-                decodeBitmapFromUri(context, uri)
-            }
-            if (bitmap != null) {
-                previewBitmap = bitmap
-                onScanBitmap(bitmap)
-            } else {
-                decodeError = "تعذر قراءة الصورة المختارة، يرجى المحاولة بصورة أخرى."
-            }
+    val scan by vm.scan.collectAsState()
+    val s = state.suppliers.find { it.id == scan.supplierId } ?: state.suppliers.firstOrNull()
+    if (s == null) {
+        Button({ vm.selectTab(AppTab.SUPPLIERS) }) { Text("أضف تاجرًا أولاً") }
+        return
+    }
+    val d = scan.draft
+    if (scan.busy) {
+        Column(Modifier.padding(28.dp)) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(if (d == null) "جارٍ قراءة جميع الصفحات…" else "جارٍ اعتماد الفاتورة…")
+        }
+        return
+    }
+    var archive by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var camera by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val take = rememberLauncherForActivityResult(TakePicture()) { ok ->
+        if (ok) camera?.let { vm.readInvoice(listOf(it), s) }
+    }
+    val choose = rememberLauncherForActivityResult(OpenMultipleDocuments()) { vm.readInvoice(it, s) }
+    fun change(value: BillDraft) { vm.scan.value = Scan(s.id, value) }
+    val calculation = remember(d, s, state.allProducts) { d?.let { runCatching { calculate(it, s, state.allProducts) } } }
+    val bill = calculation?.getOrNull()
+    val duplicate = bill?.let { b -> state.bills.find { b.duplicateOf(it) } }
+    var previous by remember { mutableStateOf<Bill?>(null) }
+    val check = bill?.let { runCatching { it.validate(state.allProducts) }.exceptionOrNull()?.message }
+    val reviews = remember(bill, state.offers, state.allProducts) {
+        bill?.costs.orEmpty().associate { cost ->
+            val match = match(cost.row, state.allProducts)
+            val old = state.offers[cost.productId]?.find { it.bill.supplierId == s.id }
+            val status = if (match.review || cost.row.uncertain) Movement.CHECK else
+                movement(old?.yer, cost.netPiece * requireNotNull(bill).rate)
+            cost.row.id to Review(cost, old, status)
         }
     }
-
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            processImageUri(uri)
-        }
-    }
-
-    val takePictureLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = pendingCameraUri
-        if (success && uri != null) {
-            processImageUri(uri)
-        }
-    }
-
-    fun launchCameraCapture() {
-        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-        val file = File(dir, "invoice_${System.currentTimeMillis()}.jpg")
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file
-        )
-        pendingCameraUri = uri
-        takePictureLauncher.launch(uri)
-    }
-
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            launchCameraCapture()
-        } else {
-            decodeError = "تم رفض إذن الكاميرا. يمكنك اختيار صورة الفاتورة من الاستوديو بدلاً من ذلك."
-        }
-    }
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(AppBackground),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Header Intro
+    var filter by remember(d?.id) { mutableStateOf<Movement?>(null) }
+    val scroll = rememberLazyListState()
+    LaunchedEffect(d?.id) { scroll.scrollToItem(0) }
+    LazyColumn(Modifier.fillMaxSize().background(AppBackground).imePadding(), state = scroll,
+        contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = NavyContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        color = NavyPrimary,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(46.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = "الذكاء الاصطناعي",
-                                tint = EmeraldPrice,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "قارئ الفواتير بالذكاء الاصطناعي",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = NavyPrimary,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = "اختر التاجر ثم صوّر أو ارفع فاتورة المورد لاستخراج الأصناف وحساب أسعار البيع تلقائياً.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextPrimary
-                        )
+            Panel {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Title(if (d == null) "إدخال فاتورة" else "مراجعة الفاتورة")
+                    TextButton({ archive = true }) { Text("الأرشيف") }
+                }
+                Text("التاجر  •  ${s.name}", Modifier.testTag("invoice_supplier_selector"))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    state.suppliers.forEach { vendor ->
+                        FilterChip(s.id == vendor.id, {
+                            vm.scan.value = Scan(vendor.id, if (d != null && d.files.isEmpty()) d.copy(
+                                currency = vendor.defaultCurrency, rate = vm.manual(vendor).rate,
+                                discount = vendor.invoiceDiscountPercent.toString(), percent = true) else d)
+                        }, { Text(vendor.name) })
                     }
                 }
-            }
-        }
-
-        // Step 1: Select Supplier
-        item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = CardSurface,
-                border = BorderStroke(1.dp, DividerSubtle),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "1. اختر التاجر / المورد",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = NavyPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    ExposedDropdownMenuBox(
-                        expanded = supplierMenuExpanded,
-                        onExpandedChange = { supplierMenuExpanded = !supplierMenuExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = selectedSupplier?.let {
-                                "${it.name} (${it.defaultCurrency.badgeLabel})"
-                            } ?: "لا يوجد تجار — أضف تاجراً أولاً",
-                            onValueChange = {},
-                            readOnly = true,
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = supplierMenuExpanded)
-                            },
-                            modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                .fillMaxWidth()
-                                .testTag("invoice_supplier_selector")
-                        )
-                        ExposedDropdownMenu(
-                            expanded = supplierMenuExpanded,
-                            onDismissRequest = { supplierMenuExpanded = false }
-                        ) {
-                            uiState.suppliers.forEach { sup ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text("${sup.name} • ${sup.defaultCurrency.shortSymbol} • خصم ${PricingEngine.formatPercent(sup.invoiceDiscountPercent)}")
-                                    },
-                                    onClick = {
-                                        onSelectSupplier(sup.id)
-                                        supplierMenuExpanded = false
-                                    }
-                                )
+                if (scan.error.isNotEmpty()) Text(scan.error, color = DangerRed)
+                if (d == null) {
+                    Button({ change(vm.manual(s)) }, Modifier.fillMaxWidth().testTag("manual_invoice")) { Text("إدخال يدوي") }
+                    Text("تُرسل الصور وملفات PDF المحددة إلى Firebase AI للقراءة. اختر صفحات فاتورة واحدة حتى 12 ميغابايت.")
+                    OutlinedButton({
+                        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+                        camera = FileProvider.getUriForFile(context, context.packageName + ".fileprovider",
+                            File.createTempFile("invoice", ".jpg", dir))
+                        runCatching { take.launch(camera!!) }.onFailure { vm.scan.value = Scan(s.id, error = "الكاميرا غير متاحة") }
+                    }, Modifier.fillMaxWidth()) { Text("تصوير الفاتورة") }
+                    OutlinedButton({ choose.launch(arrayOf("image/*", "application/pdf")) }, Modifier.fillMaxWidth()) {
+                        Text("صور من الجهاز أو ملف PDF")
+                    }
+                } else {
+                    if (d.vendor.isNotBlank()) Text("المورد المقروء  •  ${d.vendor}",
+                        color = if (d.vendor.normalized() == s.name.normalized()) EmeraldPriceDark else AmberBest)
+                    if (d.warning.isNotBlank()) Text(d.warning, color = DangerRed)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Field("رقم الفاتورة", d.number, modifier = Modifier.weight(1f)) { change(d.copy(number = it)) }
+                        Field("التاريخ", d.date, modifier = Modifier.weight(1f)) { change(d.copy(date = it)) }
+                    }
+                    Row {
+                        CurrencyCode.entries.forEach { code ->
+                            FilterChip(d.currency == code, { change(d.copy(currency = code,
+                                rate = PricingEngine.toYer(1.0, code, state.settings).toString())) }, { Text(code.name) })
+                        }
+                    }
+                    if (d.currency != CurrencyCode.YER) Field("سعر الصرف باليمني", d.rate, true) { change(d.copy(rate = it)) }
+                    Discount("خصم الفاتورة", d.discount, d.percent) { n, percent -> change(d.copy(discount = n, percent = percent)) }
+                    if (!d.percent || d.discount.amount() != s.invoiceDiscountPercent)
+                        Text("راجع الخصم. الافتراضي للتاجر ${num(s.invoiceDiscountPercent)}%", color = AmberBest)
+                    Tick("الأسعار صافية بعد كل الخصومات", d.pricesAreNet) { change(d.copy(pricesAreNet = it)) }
+                    Field("الإجمالي الصافي للمطابقة", d.total, true) { change(d.copy(total = it)) }
+                    if (bill != null) {
+                        Title("الصافي ${num(bill.total)} ${d.currency.shortSymbol}  •  ${yer(bill.total*bill.rate)}")
+                        Text(if (d.pricesAreNet) "تم اعتماد الأسعار الصافية دون خصم جديد" else
+                            "خُصم ${num(bill.discount)} من الفاتورة و${num(bill.costs.sumOf { it.lineDiscount })} من السطور")
+                        FlowRow {
+                            Movement.entries.forEach { m ->
+                                val count = reviews.values.count { it.status == m }
+                                if (count > 0) FilterChip(filter == m, { filter = if (filter == m) null else m },
+                                    { Text("${m.label}  $count") })
                             }
+                            if (filter != null) TextButton({ filter = null }) { Text("عرض الكل") }
                         }
                     }
-
-                    selectedSupplier?.let { sup ->
-                        Surface(
-                            color = SubtleSurface,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "سيتم تطبيق منهجية التاجر تلقائياً: عملة ${sup.defaultCurrency.badgeLabel} • خصم فاتورة ${PricingEngine.formatPercent(sup.invoiceDiscountPercent)} • هامش ربح ${PricingEngine.formatPercent(sup.defaultProfitMarginPercent)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
+                    TextButton({ confirm = true }) { Text("إلغاء المسودة", color = DangerRed) }
+                }
+            }
+        }
+        if (d != null) {
+            items(d.lines.filter { bill == null || filter == null || reviews[it.id]?.status == filter }, key = { it.id }) { row ->
+                ReviewLine(row, state, bill, reviews[row.id], {
+                    filter = null
+                    change(d.copy(lines = d.lines.map { current -> if (current.id == it.id) it else current }))
+                }, { filter = null; change(d.copy(lines = d.lines - row)) })
+            }
+            item {
+                Panel {
+                    OutlinedButton({ filter = null; change(d.copy(lines = d.lines + PurchaseLine())) }) { Text("إضافة صنف") }
+                    if (duplicate != null) TextButton({ previous = duplicate }) {
+                        Text("فاتورة مكررة محتملة • افتح الفاتورة السابقة", color = DangerRed)
+                    }
+                    val message = calculation?.exceptionOrNull()?.message ?: check ?: scan.error
+                    if (message.isNotEmpty()) Text(message, color = DangerRed)
+                    if (bill != null) Title("${d.lines.size} أصناف  •  ${yer(bill.total * bill.rate)}")
+                    Button({ bill?.let(vm::commit) }, Modifier.fillMaxWidth().testTag("commit_invoice"),
+                        enabled = bill != null && duplicate == null && check == null && filter == null) {
+                        Text(if (filter == null) "اعتماد الفاتورة وحفظ التكلفة" else "اعرض الكل قبل الاعتماد")
                     }
                 }
             }
         }
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("تجاهل التغييرات؟") },
+        confirmButton = { Button({ vm.scan.value = Scan(s.id); confirm = false }) { Text("تجاهل") } },
+        dismissButton = { TextButton({ confirm = false }) { Text("متابعة") } })
+    if (archive) Archive(state.bills.filterNot { it.opening }) { archive = false }
+    previous?.let { BillDetails(it) { previous = null } }
+}
 
-        // Step 2: Capture or Upload Invoice Photo
-        item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = CardSurface,
-                border = BorderStroke(1.dp, DividerSubtle),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "2. التقاط أو رفع صورة الفاتورة",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = NavyPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
+private data class Review(val cost: Cost, val old: Offer?, val status: Movement)
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.CAMERA
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    launchCameraCapture()
-                                } else {
-                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                }
-                            },
-                            enabled = selectedSupplier != null && uiState.invoiceScanState !is InvoiceScanState.Scanning,
-                            colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp)
-                                .testTag("capture_invoice_camera_button")
-                        ) {
-                            Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("تصوير الفاتورة", fontWeight = FontWeight.Bold)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            enabled = selectedSupplier != null && uiState.invoiceScanState !is InvoiceScanState.Scanning,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp)
-                                .testTag("pick_invoice_gallery_button")
-                        ) {
-                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("من الاستوديو", fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    previewBitmap?.let { bmp ->
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = "معاينة صورة الفاتورة",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                        )
-                    }
-
-                    decodeError?.let { msg ->
-                        Text(
-                            text = msg,
-                            color = DangerRed,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-
-        // Step 3: Scanning / Error / Review Table
-        when (val scanState = uiState.invoiceScanState) {
-            is InvoiceScanState.Idle -> {
-                // Clean hint card
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = SubtleSurface,
-                        border = BorderStroke(1.dp, DividerSubtle),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "بعد رفع الصورة، سيقوم الذكاء الاصطناعي باستخراج قائمة الأصناف والأسعار في جدول قابل للتعديل والمراجعة قبل إضافتها إلى الكتالوج.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-            }
-
-            is InvoiceScanState.Scanning -> {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = CardSurface,
-                        border = BorderStroke(1.dp, DividerSubtle),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator(color = EmeraldPrice)
-                            Text(
-                                text = "جاري تحليل الفاتورة واستخراج الأصناف...",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NavyPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "يتم تطبيق عملة التاجر والخصومات وحساب أسعار البيع تلقائياً",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-            }
-
-            is InvoiceScanState.Error -> {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = DangerSurface,
-                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
-                                contentDescription = "خطأ",
-                                tint = DangerRed,
-                                modifier = Modifier.size(32.dp)
-                            )
-                            Text(
-                                text = scanState.message,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = DangerRed,
-                                textAlign = TextAlign.Center,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                previewBitmap?.let { bmp ->
-                                    Button(
-                                        onClick = { onScanBitmap(bmp) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary)
-                                    ) {
-                                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("إعادة المحاولة")
-                                    }
-                                }
-                                OutlinedButton(onClick = onResetScanner) {
-                                    Text("إغلاق")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            is InvoiceScanState.Review -> {
-                val activeSup = uiState.suppliers.firstOrNull { it.id == scanState.supplierId } ?: selectedSupplier
-
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "3. جدول مراجعة الأصناف (${scanState.items.count { it.selected }} محدد)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = NavyPrimary,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        OutlinedButton(
-                            onClick = onAddManualRow,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("سطر جديد")
-                        }
-                    }
-                }
-
-                items(scanState.items, key = { it.id }) { item ->
-                    ScannedItemReviewCard(
-                        item = item,
-                        supplier = activeSup,
-                        settings = uiState.settings,
-                        onUpdate = onUpdateScannedItem,
-                        onDelete = { onRemoveScannedItem(item.id) }
-                    )
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                previewBitmap = null
-                                onResetScanner()
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(0.35f)
-                                .height(54.dp)
-                        ) {
-                            Text("إلغاء")
-                        }
-                        Button(
-                            onClick = onCommitItems,
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrice),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(0.65f)
-                                .height(54.dp)
-                                .testTag("commit_invoice_items_button")
-                        ) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "اعتماد وإضافة للكتالوج",
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
-                }
-            }
-        }
+@Composable
+private fun Discount(label: String, value: String, percent: Boolean, update: (String, Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Field(label, value, true, Modifier.weight(1f)) { update(it, percent) }
+        TextButton({ update(value, !percent) }) { Text(if (percent) "نسبة %" else "مبلغ") }
     }
 }
 
 @Composable
-private fun ScannedItemReviewCard(
-    item: ScannedInvoiceItem,
-    supplier: Supplier?,
-    settings: AppSettings,
-    onUpdate: (ScannedInvoiceItem) -> Unit,
-    onDelete: () -> Unit
-) {
-    val computed = remember(item.purchasePrice, item.piecesPerUnit, item.manualSellingPrice, supplier, settings) {
-        PricingEngine.computeUnitPricing(
-            unit = ProductUnit(
-                id = item.id,
-                unitName = item.unitName,
-                piecesPerUnit = item.piecesPerUnit,
-                purchasePrice = item.purchasePrice,
-                manualSellingPrice = item.manualSellingPrice
-            ),
-            supplier = supplier,
-            settings = settings
-        )
-    }
-
-    var priceText by remember(item.id, item.purchasePrice) {
-        mutableStateOf(
-            if (item.purchasePrice > 0.0) {
-                PricingEngine.formatNumber(item.purchasePrice, true).replace(",", "")
-            } else ""
-        )
-    }
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = CardSurface,
-        border = BorderStroke(
-            1.dp,
-            if (item.selected) EmeraldBorder else DividerSubtle
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = item.selected,
-                        onCheckedChange = { checked -> onUpdate(item.copy(selected = checked)) },
-                        colors = CheckboxDefaults.colors(checkedColor = EmeraldPrice)
-                    )
-                    Text(
-                        text = if (item.selected) "سيتم إضافته للكتالوج" else "مستبعد",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (item.selected) EmeraldPriceDark else TextMuted,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, contentDescription = "حذف السطر", tint = DangerRed)
-                }
-            }
-
-            OutlinedTextField(
-                value = item.name,
-                onValueChange = { onUpdate(item.copy(name = it)) },
-                label = { Text("اسم الصنف") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = item.unitName,
-                    onValueChange = { onUpdate(item.copy(unitName = it)) },
-                    label = { Text("الحجم / الوحدة") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.2f)
-                )
-                OutlinedTextField(
-                    value = item.category,
-                    onValueChange = { onUpdate(item.copy(category = it)) },
-                    label = { Text("التصنيف") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = priceText,
-                    onValueChange = { raw ->
-                        priceText = raw
-                        val parsed = raw.toDoubleOrNull()
-                        if (parsed != null && parsed >= 0.0) {
-                            onUpdate(item.copy(purchasePrice = parsed))
-                        }
-                    },
-                    label = { Text("الشراء (${supplier?.defaultCurrency?.shortSymbol ?: "ر.ي"})") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1.2f)
-                )
-                OutlinedTextField(
-                    value = item.quantity.toString(),
-                    onValueChange = { raw ->
-                        val q = raw.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                        onUpdate(item.copy(quantity = q))
-                    },
-                    label = { Text("العدد") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(0.7f)
-                )
-                OutlinedTextField(
-                    value = item.piecesPerUnit.toString(),
-                    onValueChange = { raw ->
-                        val p = raw.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                        onUpdate(item.copy(piecesPerUnit = p))
-                    },
-                    label = { Text("حبات/وحدة") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(0.8f)
-                )
-            }
-
-            HorizontalDivider(color = DividerSubtle)
-
-            Surface(
-                color = EmeraldSurface,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "صافي التكلفة بعد الخصم",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
-                        )
-                        Text(
-                            text = PricingEngine.formatMoney(computed.netCostDisplay, settings.activeCurrency),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = NavyPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "سعر البيع المقترح",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldPrice
-                        )
-                        Text(
-                            text = PricingEngine.formatMoney(computed.finalSellingDisplay, settings.activeCurrency),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = EmeraldPriceDark,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-            }
-        }
+private fun Tick(label: String, value: Boolean, update: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(value, update)
+        Text(label)
     }
 }
 
-private fun decodeBitmapFromUri(context: Context, uri: Uri): Bitmap? {
-    return try {
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream)
+private fun delta(old: Double, next: Double): String {
+    val diff = next - old
+    val percent = if (old == 0.0) "" else " (${num(diff * 100 / old)}%)"
+    return "${num(old)} ← ${num(next)}  •  الفرق ${num(diff)}$percent"
+}
+
+@Composable
+private fun ReviewLine(r: PurchaseLine, state: TaseerahUiState, b: Bill?, review: Review?,
+                       update: (PurchaseLine) -> Unit, remove: () -> Unit) {
+    val found = remember(r, state.allProducts) { match(r, state.allProducts) }
+    val product = state.allProducts.find { it.product.id == found.id }
+    var picker by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    Panel {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Title(review?.status?.label ?: "بيانات الصنف")
+            TextButton(remove) { Text("إزالة", color = DangerRed) }
         }
-    } catch (_: Exception) {
-        null
+        Field("الاسم مع الحجم والنوع", r.name) { update(r.copy(name = it, link = "")) }
+        Field("القسم", r.category) { update(r.copy(category = it, link = "")) }
+        Field("الباركود", r.barcode) { update(r.copy(barcode = it, link = "")) }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Field("الوحدة", r.unit, false, Modifier.weight(1f)) { update(r.copy(unit = it, link = "")) }
+            Field("حبات الوحدة", r.pieces, true, Modifier.weight(1f)) { update(r.copy(pieces = it, link = "")) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Field("الكمية", r.quantity, true, Modifier.weight(1f)) { update(r.copy(quantity = it)) }
+            Field("حبات مجانية", r.freePieces, true, Modifier.weight(1f)) { update(r.copy(freePieces = it)) }
+        }
+        Field("سعر شراء الوحدة", r.price, true) { update(r.copy(price = it)) }
+        Discount("خصم السطر", r.discount, r.percent) { n, percent -> update(r.copy(discount = n, percent = percent)) }
+        Tick("يشمله خصم الفاتورة", r.eligible) { update(r.copy(eligible = it)) }
+        if (r.uncertain) TextButton({ update(r.copy(uncertain = false)) }) { Text("قراءة غير مؤكدة • تأكيد بعد المراجعة", color = DangerRed) }
+        if (found.review) Text("راجع الحجم والباركود ثم اختر المنتج الصحيح", color = DangerRed)
+        Text(product?.product?.name?.let { "مرتبط بـ $it" } ?: "منتج جديد")
+        TextButton({ picker = true }) { Text("مطابقة مع الكتالوج أو إنشاء صنف مستقل") }
+        if (b != null && review != null) {
+            val c = review.cost
+            val next = c.netPiece * b.rate
+            val old = review.old
+            Title("تكلفة الحبة ${yer(next)}")
+            Text("خُصم من السطر ${num(c.lineDiscount + c.share)} ${b.draft.currency.shortSymbol} • ${num(c.percentOff)}%")
+            if (old == null) Text("أول سعر من هذا المورد")
+            else {
+                if (old.bill.draft.currency == b.draft.currency)
+                    Text("الشراء للحبة ${b.draft.currency.shortSymbol}  " + delta(old.cost.grossPiece, c.grossPiece))
+                else Text("تغيّرت عملة الشراء، المقارنة باليمني")
+                Text("التكلفة ر.ي  " + delta(old.yer, next), color = if (next > old.yer) DangerRed else EmeraldPriceDark)
+                if (b.rate != old.bill.rate) Text("الصرف ${num(old.bill.rate)} ← ${num(b.rate)}")
+                if (old.cost.percentOff != c.percentOff) Text("الخصم ${num(old.cost.percentOff)}% ← ${num(c.percentOff)}%")
+                if (old.cost.row.freePieces != r.freePieces) Text("البونص ${old.cost.row.freePieces} ← ${r.freePieces}")
+            }
+            product?.units?.forEach { u ->
+                val sale = u.manualSellingPrice
+                val cost = next * u.piecesPerUnit
+                if (sale != null && cost >= sale) Text("تنبيه • ${u.unitName} للبيع بـ ${yer(sale)}، الفرق ${yer(sale-cost)}", color = DangerRed)
+                else if (sale != null && old != null && next > old.yer)
+                    Text("انخفض ربح ${u.unitName} إلى ${yer(sale-cost)}", color = AmberBest)
+            }
+        }
+    }
+    if (picker) Sheet("تحديد الصنف", { picker = false }) {
+        Field("بحث بالاسم أو الباركود", search) { search = it }
+        OutlinedButton({ update(r.copy(link = "+")); picker = false }) { Text("إنشاء صنف مستقل") }
+        (found.suggestions + state.allProducts).distinctBy { it.product.id }.filter {
+            it.product.name.normalized().contains(search.normalized()) || it.product.barcode.contains(search)
+        }.forEach { p ->
+            TextButton({ update(r.copy(link = p.product.id)); picker = false }) {
+                Text("${p.product.name} • ${p.units.joinToString { it.unitName }} • ${p.product.barcode}")
+            }
+        }
     }
 }

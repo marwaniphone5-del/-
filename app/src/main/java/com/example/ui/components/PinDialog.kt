@@ -87,7 +87,7 @@ fun OwnerPinDialog(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "الرمز الافتراضي للتجربة: 1234",
+                    text = "أدخل رمز المالك لعرض التكاليف",
                     style = MaterialTheme.typography.labelMedium,
                     color = NavyPrimary,
                     fontWeight = FontWeight.Bold

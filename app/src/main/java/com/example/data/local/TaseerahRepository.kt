@@ -13,11 +13,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.room.withTransaction
 
 class TaseerahRepository(
-    private val dao: TaseerahDao,
+    private val db: TaseerahDatabase,
     private val settingsStore: SettingsDataStore
 ) {
+    private val dao = db.dao()
+    val ledger = PurchaseLedger(db)
     val settings: Flow<AppSettings> = settingsStore.settingsFlow
 
     val suppliers: Flow<List<Supplier>> = dao.observeSuppliers().map { list ->
@@ -33,7 +36,7 @@ class TaseerahRepository(
     }
 
     suspend fun ensureSeeded() {
-        if (!settingsStore.isSeeded() && dao.getSupplierCount() == 0) {
+        if (!settingsStore.isSeeded() && dao.getSupplierCount() == 0 && dao.getAllProductsWithUnitsOnce().isEmpty()) {
             val seedSuppliers = SeedData.createSuppliers().map { it.toEntity() }
             val seedProductsWithUnits = SeedData.createProductsAndUnits()
             val productEntities = seedProductsWithUnits.map { it.first.toEntity() }
@@ -91,7 +94,10 @@ class TaseerahRepository(
         val productRelations = dao.getAllProductsWithUnitsOnce()
 
         val root = JSONObject().apply {
-            put("version", 1)
+            put("version", 2)
+            put("bills", JSONArray().apply {
+                dao.bills().forEach { put(JSONObject(it.payload)) }
+            })
             put("exported_at", System.currentTimeMillis())
             put("store_id", currentSettings.storeId)
             put("settings", JSONObject().apply {
@@ -100,7 +106,7 @@ class TaseerahRepository(
                 put("sar_to_yer_rate", currentSettings.sarToYerRate)
                 put("usd_to_yer_rate", currentSettings.usdToYerRate)
                 put("yer_rounding", currentSettings.yerRounding.name)
-                put("owner_pin", currentSettings.ownerPin)
+
             })
             put("suppliers", JSONArray().apply {
                 supplierList.forEach { s ->
@@ -157,21 +163,24 @@ class TaseerahRepository(
     suspend fun importBackupJson(jsonText: String): Result<Int> {
         return runCatching {
             val root = JSONObject(jsonText)
+            val version = root.getInt("version")
+            require(version in 1..2)
+            val oldSettings = settingsStore.getSettingsOnce()
             val fallbackStoreId = root.optString("store_id", AppSettings.DEFAULT_STORE_ID)
 
-            root.optJSONObject("settings")?.let { sObj ->
-                val importedSettings = AppSettings(
+            val importedSettings = root.getJSONObject("settings").let { sObj ->
+                AppSettings(
                     storeId = sObj.optString("store_id", fallbackStoreId),
                     activeCurrency = CurrencyCode.fromString(sObj.optString("active_currency", "YER")),
                     sarToYerRate = sObj.optDouble("sar_to_yer_rate", 430.0).coerceAtLeast(1.0),
                     usdToYerRate = sObj.optDouble("usd_to_yer_rate", 1620.0).coerceAtLeast(1.0),
                     yerRounding = YerRoundingMode.fromString(sObj.optString("yer_rounding", "NEAREST_50")),
-                    ownerPin = sObj.optString("owner_pin", "1234").ifBlank { "1234" }
+                    ownerPin = oldSettings.ownerPin
                 )
-                settingsStore.replaceSettings(importedSettings)
+
             }
 
-            val suppliersArray = root.optJSONArray("suppliers") ?: JSONArray()
+            val suppliersArray = root.getJSONArray("suppliers")
             val supplierEntities = buildList {
                 for (i in 0 until suppliersArray.length()) {
                     val obj = suppliersArray.getJSONObject(i)
@@ -192,7 +201,7 @@ class TaseerahRepository(
                 }
             }
 
-            val productsArray = root.optJSONArray("products") ?: JSONArray()
+            val productsArray = root.getJSONArray("products")
             val productEntities = mutableListOf<ProductEntity>()
             val unitEntities = mutableListOf<ProductUnitEntity>()
 
@@ -213,7 +222,7 @@ class TaseerahRepository(
                         updatedAt = obj.optLong("updated_at", System.currentTimeMillis())
                     )
                 )
-                val unitsArray = obj.optJSONArray("units") ?: JSONArray()
+                val unitsArray = obj.getJSONArray("units")
                 for (j in 0 until unitsArray.length()) {
                     val uObj = unitsArray.getJSONObject(j)
                     val manualPrice = if (uObj.isNull("manual_selling_price")) {
@@ -236,45 +245,28 @@ class TaseerahRepository(
                 }
             }
 
-            dao.replaceAllData(supplierEntities, productEntities, unitEntities)
+            require(productEntities.distinctBy { it.id }.size == productEntities.size)
+            require(unitEntities.distinctBy { it.id }.size == unitEntities.size)
+            require(supplierEntities.distinctBy { it.id }.size == supplierEntities.size)
+            val bills = if (version == 2) root.getJSONArray("bills") else JSONArray()
+            db.withTransaction {
+                dao.clearBills()
+                dao.replaceAllData(supplierEntities, productEntities, unitEntities)
+                if (version == 1) ledger.convertLegacy(importedSettings) else {
+                    ledger.markConverted()
+                    for (i in 0 until bills.length()) {
+                        val b = BillRecord("", 0, bills.getJSONObject(i).toString()).decode()
+                        require(b.rate.isFinite() && b.rate > 0 && b.costs.isNotEmpty())
+                        require(b.draft.files.all { it.matches(Regex("[a-f0-9]{64}[.](jpg|pdf|img)")) })
+                        require(b.costs.all { it.received > 0 && it.net >= 0 && it.productId.isNotBlank() })
+                        dao.insertBill(b.record())
+                    }
+                }
+            }
+            settingsStore.replaceSettings(importedSettings)
             settingsStore.markSeeded()
             productEntities.size
         }
     }
 
-    suspend fun exportPriceListCsv(): String {
-        val currentSettings = settingsStore.getSettingsOnce()
-        val supplierMap = dao.getAllSuppliersOnce().associate { it.id to it.toDomain() }
-        val products = dao.getAllProductsWithUnitsOnce().map { it.toDomain(supplierMap) }
-
-        val sb = StringBuilder()
-        // UTF-8 BOM so Microsoft Excel / Google Sheets render Arabic headers properly
-        sb.append('\uFEFF')
-        sb.appendLine("المنتج,التصنيف,الوحدة/الحجم,الباركود,سعر البيع (يمني YER),سعر البيع (سعودي SAR),سعر البيع (دولار USD)")
-
-        fun escapeCsv(value: String): String {
-            val escaped = value.replace("\"", "\"\"")
-            return "\"$escaped\""
-        }
-
-        products.forEach { item ->
-            item.units.forEach { unit ->
-                val priceYer = PricingEngine.computeUnitPricing(unit, item.supplier, currentSettings, CurrencyCode.YER).finalSellingDisplay
-                val priceSar = PricingEngine.computeUnitPricing(unit, item.supplier, currentSettings, CurrencyCode.SAR).finalSellingDisplay
-                val priceUsd = PricingEngine.computeUnitPricing(unit, item.supplier, currentSettings, CurrencyCode.USD).finalSellingDisplay
-                sb.appendLine(
-                    listOf(
-                        escapeCsv(item.product.name),
-                        escapeCsv(item.product.category),
-                        escapeCsv(unit.unitName),
-                        escapeCsv(item.product.barcode),
-                        PricingEngine.formatNumber(priceYer, decimals = false),
-                        PricingEngine.formatNumber(priceSar, decimals = true),
-                        PricingEngine.formatNumber(priceUsd, decimals = true)
-                    ).joinToString(",")
-                )
-            }
-        }
-        return sb.toString()
-    }
 }

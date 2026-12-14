@@ -51,13 +51,8 @@ fun BarcodeScannerDialog(
 ) {
     var manualCode by remember { mutableStateOf("") }
 
-    val quickSampleBarcodes = remember {
-        listOf(
-            "6281006410012" to "شامبو هيد آند شولدرز",
-            "6291107420041" to "عطر عود الملكي",
-            "4005808430079" to "كريم نيفيا سوفت"
-        )
-    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var error by remember { mutableStateOf("") }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -147,25 +142,12 @@ fun BarcodeScannerDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "تجربة سريعة لباركودات الكتالوج:",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = NavyPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    quickSampleBarcodes.forEach { (code, label) ->
-                        AssistChip(
-                            onClick = { onBarcodeDetected(code) },
-                            label = { Text("$label ($code)", style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
+                Button(onClick = {
+                    com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context).startScan()
+                        .addOnSuccessListener { it.rawValue?.let(onBarcodeDetected) }
+                        .addOnFailureListener { error = "تعذر تشغيل الكاميرا. يمكنك إدخال الرقم يدوياً" }
+                }, modifier = Modifier.fillMaxWidth()) { Text("مسح بالكاميرا") }
+                if (error.isNotEmpty()) Text(error)
             }
         }
     }

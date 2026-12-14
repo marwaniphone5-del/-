@@ -9,15 +9,21 @@ import androidx.room.RoomDatabase
     entities = [
         SupplierEntity::class,
         ProductEntity::class,
-        ProductUnitEntity::class
+        ProductUnitEntity::class, BillRecord::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class TaseerahDatabase : RoomDatabase() {
     abstract fun dao(): TaseerahDao
 
     companion object {
+        val UPGRADE = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS bills (id TEXT NOT NULL PRIMARY KEY, saved INTEGER NOT NULL, payload TEXT NOT NULL)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: TaseerahDatabase? = null
 
@@ -27,7 +33,7 @@ abstract class TaseerahDatabase : RoomDatabase() {
                     context.applicationContext,
                     TaseerahDatabase::class.java,
                     "taseerah_retail.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(UPGRADE).build().also { INSTANCE = it }
             }
         }
     }

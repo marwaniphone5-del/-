@@ -297,9 +297,9 @@ fun ProductEditorDialog(
                                 OutlinedTextField(
                                     value = barcode,
                                     onValueChange = { barcode = it },
-                                    label = { Text("رقم الباركود (اختياري)") },
+                                    label = { Text("الباركودات بفاصلة أو مسافة") },
                                     singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                                     modifier = Modifier.weight(1f)
                                 )
                                 Surface(
@@ -509,8 +509,8 @@ fun ProductEditorDialog(
                                             OutlinedTextField(
                                                 value = row.manualSellingPrice,
                                                 onValueChange = { unitRows[index] = row.copy(manualSellingPrice = it) },
-                                                label = { Text("بيع ثابت (اختياري)") },
-                                                placeholder = { Text("تلقائي") },
+                                                label = { Text("بيع (ر.ي)") },
+                                                placeholder = { Text("غير محدد") },
                                                 singleLine = true,
                                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                                 modifier = Modifier.weight(1f)
@@ -576,7 +576,7 @@ fun ProductEditorDialog(
                                                         color = NavyPrimary
                                                     )
                                                     Text(
-                                                        text = "سعر البيع: ${PricingEngine.formatMoney(previewPricing.finalSellingDisplay, settings.activeCurrency)}",
+                                                        text = if (parsedManual == null) "لم يُحدّد سعر البيع" else "سعر البيع ${PricingEngine.formatMoney(parsedManual, settings.activeCurrency)}",
                                                         style = MaterialTheme.typography.labelLarge,
                                                         color = EmeraldPriceDark,
                                                         fontWeight = FontWeight.ExtraBold
@@ -684,7 +684,7 @@ fun ProductEditorDialog(
         BarcodeScannerDialog(
             onDismiss = { showBarcodeScanner = false },
             onBarcodeDetected = { scanned ->
-                barcode = scanned
+                barcode = (barcode + " " + scanned).trim()
                 showBarcodeScanner = false
             }
         )

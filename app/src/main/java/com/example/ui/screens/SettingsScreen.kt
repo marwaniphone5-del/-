@@ -74,10 +74,7 @@ fun SettingsScreen(
     onUpdateRates: (Double, Double) -> Unit,
     onSetYerRounding: (YerRoundingMode) -> Unit,
     onUpdatePin: (String, String) -> Boolean,
-    onUpdateStoreId: (String) -> Unit,
-    onExportBackupJson: suspend () -> String,
-    onImportBackupJson: (String) -> Unit,
-    onExportPriceListCsv: suspend () -> String,
+    vm: com.example.ui.TaseerahViewModel,
     onNotify: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,64 +94,6 @@ fun SettingsScreen(
         storeIdText = uiState.settings.storeId
     }
 
-    // SAF JSON Backup Export
-    val exportJsonLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val json = onExportBackupJson()
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(json.toByteArray(Charsets.UTF_8))
-                        }
-                    }.isSuccess
-                }
-                onNotify(if (ok) "تم تصدير النسخة الاحتياطية (JSON) بنجاح" else "تعذر حفظ الملف")
-            }
-        }
-    }
-
-    // SAF JSON Backup Import
-    val importJsonLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val content = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText()
-                    }.getOrNull()
-                }
-                if (!content.isNullOrBlank()) {
-                    onImportBackupJson(content)
-                } else {
-                    onNotify("تعذر قراءة ملف النسخة الاحتياطية")
-                }
-            }
-        }
-    }
-
-    // SAF CSV Price List Export
-    val exportCsvLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val csv = onExportPriceListCsv()
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(csv.toByteArray(Charsets.UTF_8))
-                        }
-                    }.isSuccess
-                }
-                onNotify(if (ok) "تم تصدير قائمة الأسعار (CSV) بنجاح" else "تعذر حفظ ملف CSV")
-            }
-        }
-    }
-
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -166,7 +105,7 @@ fun SettingsScreen(
         item {
             SettingsCard(
                 title = "أسعار الصرف والتقريب التلقائي",
-                subtitle = "أي تعديل هنا يُعيد حساب جميع أسعار التطبيق فوراً.",
+                subtitle = "يؤثر الصرف الجديد على تكلفة الاستبدال والفواتير الجديدة فقط.",
                 icon = Icons.Filled.CurrencyExchange
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -260,49 +199,7 @@ fun SettingsScreen(
                 subtitle = "جميع البيانات محفوظة محلياً وتعمل بدون إنترنت.",
                 icon = Icons.Filled.Download
             ) {
-                Button(
-                    onClick = { exportJsonLauncher.launch("taseerah_backup.json") },
-                    colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("export_json_button")
-                ) {
-                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("تصدير نسخة احتياطية كاملة (JSON)", fontWeight = FontWeight.Bold)
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("import_json_button")
-                ) {
-                    Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("استيراد نسخة احتياطية (JSON)", fontWeight = FontWeight.Bold)
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = { exportCsvLauncher.launch("taseerah_prices.csv") },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("export_csv_button")
-                ) {
-                    Icon(Icons.Filled.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("تصدير قائمة الأسعار للطباعة/إكسل (CSV)", fontWeight = FontWeight.Bold)
-                }
+                ExportPanel(vm, uiState, onNotify)
             }
         }
 
@@ -310,7 +207,7 @@ fun SettingsScreen(
         item {
             SettingsCard(
                 title = "حماية وضع المالك (رمز PIN)",
-                subtitle = "غيّر الرمز الافتراضي (1234) لحماية أسعار الشراء وبيانات التجار.",
+                subtitle = "استخدم رمزاً خاصاً من 4 إلى 8 أرقام قبل تسليم الجهاز للبائع.",
                 icon = Icons.Filled.LockReset
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -369,34 +266,9 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Store ID (Ready for Future Cloud Sync)
         item {
-            SettingsCard(
-                title = "معرف المتجر (جاهز للربط السحابي لاحقاً)",
-                subtitle = "تُوسم جميع السجلات بهذا المعرف (store_id) لتسهيل المزامنة المستقبلية مع Firebase.",
-                icon = Icons.Filled.CloudQueue
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = storeIdText,
-                        onValueChange = { storeIdText = it },
-                        label = { Text("store_id") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = { onUpdateStoreId(storeIdText) },
-                        colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.height(54.dp)
-                    ) {
-                        Text("حفظ")
-                    }
-                }
+            SettingsCard("مزامنة أسعار البيع", "يرى كل جهاز مصرّح له قائمة البيع فقط.", Icons.Filled.CloudQueue) {
+                SyncPanel(vm.sync, uiState.sync, true)
             }
         }
     }

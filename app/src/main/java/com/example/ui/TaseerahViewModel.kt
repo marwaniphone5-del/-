@@ -1,56 +1,20 @@
 package com.example.ui
 
 import android.app.Application
-import android.graphics.Bitmap
-import android.util.Log
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.example.data.ai.InvoiceScannerService
-import com.example.data.local.SeedData
-import com.example.data.local.SettingsDataStore
-import com.example.data.local.TaseerahDatabase
-import com.example.data.local.TaseerahRepository
-import com.example.domain.AppSettings
-import com.example.domain.CurrencyCode
-import com.example.domain.PricingEngine
-import com.example.domain.Product
-import com.example.domain.ProductUnit
-import com.example.domain.ProductWithDetails
-import com.example.domain.ScannedInvoiceItem
-import com.example.domain.Supplier
-import com.example.domain.UserRole
-import com.example.domain.YerRoundingMode
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import java.util.UUID
-
-private const val TAG = "TaseerahViewModel"
+import com.example.data.local.*
+import com.example.domain.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class AppTab(val label: String) {
-    CATALOG("الأسعار"),
-    SUPPLIERS("التجار"),
-    INVOICE_SCANNER("مسح فاتورة"),
-    SETTINGS("الإعدادات")
-}
-
-sealed interface InvoiceScanState {
-    data object Idle : InvoiceScanState
-    data object Scanning : InvoiceScanState
-    data class Review(
-        val supplierId: String,
-        val items: List<ScannedInvoiceItem>
-    ) : InvoiceScanState
-    data class Error(val message: String) : InvoiceScanState
+    CATALOG("الرئيسية"), SUPPLIERS("التجار"), INVOICE_SCANNER("الفواتير"), SETTINGS("الإعدادات")
 }
 
 data class TaseerahUiState(
@@ -59,431 +23,230 @@ data class TaseerahUiState(
     val activeTab: AppTab = AppTab.CATALOG,
     val suppliers: List<Supplier> = emptyList(),
     val allProducts: List<ProductWithDetails> = emptyList(),
-    val filteredProducts: List<ProductWithDetails> = emptyList(),
     val categories: List<String> = emptyList(),
-    val searchQuery: String = "",
-    val selectedCategory: String? = null,
-    val selectedSupplierFilterId: String? = null,
-    val cheapestProductIdsInCategory: Set<String> = emptySet(),
-    val invoiceScanState: InvoiceScanState = InvoiceScanState.Idle,
-    val selectedInvoiceSupplierId: String? = null,
-    val startupError: String? = null
+    val bills: List<Bill> = emptyList(),
+    val offers: Map<String, List<Offer>> = emptyMap(),
+    val sync: SyncState = SyncState(),
+    val startupError: String? = null,
+    val ready: Boolean = false
 )
 
+data class Scan(val supplierId: String = "", val draft: BillDraft? = null,
+    val busy: Boolean = false, val error: String = "")
+
+private data class Catalog(val settings: AppSettings, val vendors: List<Supplier>,
+    val products: List<ProductWithDetails>, val bills: List<Bill>)
+
 class TaseerahViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = TaseerahDatabase.getInstance(application)
+    private val repository = TaseerahRepository(db, SettingsDataStore(application))
+    val files = ShopFiles(application)
+    val sync = SalesSync(application)
+    private val startup = MutableStateFlow(TaseerahUiState())
+    private val role = MutableStateFlow(UserRole.STAFF)
+    private val tab = MutableStateFlow(AppTab.CATALOG)
+    private val changes = Mutex()
+    private var reading: Job? = null
+    private val events = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val messages = events.asSharedFlow()
+    val scan = MutableStateFlow(Scan())
+    val selectedSupplier = MutableStateFlow<String?>(null)
+    val query = MutableStateFlow("")
+    val undo = MutableStateFlow<Map<String, Double?>>(emptyMap())
 
-    private val database by lazy { TaseerahDatabase.getInstance(application) }
-    private val settingsStore by lazy { SettingsDataStore(application) }
-    private val repository by lazy { TaseerahRepository(database.dao(), settingsStore) }
-    private val invoiceScanner by lazy { InvoiceScannerService() }
+    private val catalog = combine(repository.settings, repository.suppliers, repository.productsWithDetails,
+        repository.ledger.bills, ::Catalog).flowOn(Dispatchers.Default)
+        .catch { startup.value = TaseerahUiState(startupError = "تعذّر فتح بيانات المحل") }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val _startupError = MutableStateFlow<String?>(null)
-    private val _role = MutableStateFlow(UserRole.STAFF)
-    private val _activeTab = MutableStateFlow(AppTab.CATALOG)
-    private val _searchQuery = MutableStateFlow("")
-    private val _selectedCategory = MutableStateFlow<String?>(null)
-    private val _selectedSupplierFilterId = MutableStateFlow<String?>(null)
-    private val _invoiceScanState = MutableStateFlow<InvoiceScanState>(InvoiceScanState.Idle)
-    private val _selectedInvoiceSupplierId = MutableStateFlow<String?>(null)
-
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val messages = _messages.asSharedFlow()
-
-    private data class FilterState(
-        val role: UserRole,
-        val activeTab: AppTab,
-        val searchQuery: String,
-        val selectedCategory: String?,
-        val selectedSupplierFilterId: String?
-    )
-
-    private val filterFlow = combine(
-        _role,
-        _activeTab,
-        _searchQuery,
-        _selectedCategory,
-        _selectedSupplierFilterId
-    ) { role, tab, query, category, supplierId ->
-        FilterState(role, tab, query, category, supplierId)
-    }
-
-    private val scannerFlow = combine(
-        _invoiceScanState,
-        _selectedInvoiceSupplierId,
-        _startupError
-    ) { scanState, supplierId, startupError ->
-        Triple(scanState, supplierId, startupError)
-    }
-
-    val uiState: StateFlow<TaseerahUiState> = combine(
-        repository.settings,
-        repository.suppliers,
-        repository.productsWithDetails,
-        filterFlow,
-        scannerFlow
-    ) { settings, suppliers, products, filters, (scanState, invoiceSupplierId, startupError) ->
-        val categories = products
-            .map { it.product.category.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .sorted()
-
-        val effectiveSupplierFilter = if (filters.role == UserRole.OWNER) {
-            filters.selectedSupplierFilterId
-        } else {
-            null
+    val uiState = combine(catalog, role, tab, startup, sync.state) { data, mode, page, status, cloud ->
+        if (data == null || !status.ready) return@combine status
+        val owner = mode == UserRole.OWNER
+        val items = when {
+            owner -> data.products
+            cloud.owner.isNotBlank() -> cloud.prices
+            else -> data.products.map { p ->
+                ProductWithDetails(p.product.copy(supplierId = "", notes = ""), null,
+                    p.units.map { it.copy(purchasePrice = 0.0) })
+            }
         }
-
-        val normalizedQuery = filters.searchQuery.trim().lowercase()
-        val filtered = products.filter { item ->
-            val matchesCategory = filters.selectedCategory == null ||
-                item.product.category.equals(filters.selectedCategory, ignoreCase = true)
-            val matchesSupplier = effectiveSupplierFilter == null ||
-                item.product.supplierId == effectiveSupplierFilter
-            val matchesSearch = normalizedQuery.isEmpty() ||
-                item.product.name.lowercase().contains(normalizedQuery) ||
-                item.product.barcode.lowercase().contains(normalizedQuery) ||
-                item.product.category.lowercase().contains(normalizedQuery) ||
-                item.units.any { it.unitName.lowercase().contains(normalizedQuery) }
-            matchesCategory && matchesSupplier && matchesSearch
-        }
-
-        val cheapestIds = if (filters.role == UserRole.OWNER && filters.selectedCategory != null) {
-            PricingEngine.findCheapestProductIdsInCategory(filtered, settings)
-        } else {
-            emptySet()
-        }
-
-        val safeTab = if (filters.role == UserRole.STAFF) AppTab.CATALOG else filters.activeTab
-        val resolvedInvoiceSupplier = invoiceSupplierId
-            ?.takeIf { id -> suppliers.any { it.id == id } }
-            ?: suppliers.firstOrNull()?.id
-
-        TaseerahUiState(
-            settings = settings,
-            role = filters.role,
-            activeTab = safeTab,
-            suppliers = suppliers,
-            allProducts = products,
-            filteredProducts = filtered,
-            categories = categories,
-            searchQuery = filters.searchQuery,
-            selectedCategory = filters.selectedCategory,
-            selectedSupplierFilterId = effectiveSupplierFilter,
-            cheapestProductIdsInCategory = cheapestIds,
-            invoiceScanState = scanState,
-            selectedInvoiceSupplierId = resolvedInvoiceSupplier,
-            startupError = startupError
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = TaseerahUiState()
-    )
+        val bills = if (owner) data.bills else emptyList()
+        TaseerahUiState(if (owner) data.settings.copy(ownerPin = "") else AppSettings(ownerPin = ""),
+            mode, if (owner) page else AppTab.CATALOG, if (owner) data.vendors else emptyList(),
+            items, items.map { it.product.category }.distinct().sorted(), bills, bills.history(), cloud, ready = true)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, TaseerahUiState())
 
     init {
         retryInitialization()
+        if (sync.state.value.published || sync.state.value.owner.isNotEmpty()) sync.connect()
+        viewModelScope.launch {
+            combine(catalog.filterNotNull(), sync.state, startup) { data, cloud, status ->
+                if (status.ready && cloud.device.isNotBlank() && cloud.published && cloud.owner.isEmpty())
+                    data.products else null
+            }.distinctUntilChanged().collect { if (it != null) sync.publish(it) }
+        }
     }
 
     fun retryInitialization() {
         viewModelScope.launch {
-            _startupError.value = null
             try {
                 repository.ensureSeeded()
-            } catch (e: CancellationException) {
-                throw e
+                repository.ledger.initialize(repository.settings.first())
+                startup.value = TaseerahUiState(ready = true)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to initialize local database", e)
-                _startupError.value = e.localizedMessage ?: "تعذر تهيئة قاعدة البيانات المحلية"
+                startup.value = TaseerahUiState(startupError = "تعذّر تهيئة قاعدة البيانات. احتفظ ببيانات التطبيق.")
             }
         }
     }
 
-    fun selectTab(tab: AppTab) {
-        if (_role.value == UserRole.STAFF && tab != AppTab.CATALOG) return
-        _activeTab.value = tab
+    fun selectTab(value: AppTab) {
+        if (role.value == UserRole.OWNER || value == AppTab.CATALOG) tab.value = value
     }
 
-    fun setActiveCurrency(currency: CurrencyCode) {
-        viewModelScope.launch {
-            repository.setActiveCurrency(currency)
-        }
-    }
-
-    fun unlockOwnerMode(enteredPin: String): Boolean {
-        val currentPin = uiState.value.settings.ownerPin
-        return if (enteredPin.trim() == currentPin) {
-            _role.value = UserRole.OWNER
-            _messages.tryEmit("تم تفعيل وضع المالك بنجاح")
-            true
-        } else {
-            false
-        }
-    }
-
-    fun switchToStaffMode() {
-        _role.value = UserRole.STAFF
-        _activeTab.value = AppTab.CATALOG
-        _selectedSupplierFilterId.value = null
-        _messages.tryEmit("تم التبديل إلى وضع البائع الآمن")
-    }
-
-    fun updateSearchQuery(query: String) {
-        _searchQuery.value = query
-    }
-
-    fun selectCategory(category: String?) {
-        _selectedCategory.value = category
-    }
-
-    fun filterBySupplier(supplierId: String?) {
-        if (_role.value != UserRole.OWNER) return
-        _selectedSupplierFilterId.value = supplierId
-        if (supplierId != null) {
-            _selectedCategory.value = null
-            _searchQuery.value = ""
-            _activeTab.value = AppTab.CATALOG
-        }
-    }
-
-    fun updateExchangeRates(sarToYer: Double, usdToYer: Double) {
-        viewModelScope.launch {
-            repository.updateRates(sarToYer, usdToYer)
-            _messages.tryEmit("تم تحديث أسعار الصرف وإعادة تسعير جميع المنتجات فوراً")
-        }
-    }
-
-    fun setYerRounding(mode: YerRoundingMode) {
-        viewModelScope.launch {
-            repository.setYerRounding(mode)
-            _messages.tryEmit("تم تحديث التقريب التلقائي: ${mode.arabicLabel}")
-        }
-    }
-
-    fun updateOwnerPin(currentPin: String, newPin: String): Boolean {
-        val savedPin = uiState.value.settings.ownerPin
-        if (currentPin.trim() != savedPin || newPin.trim().length < 4) {
-            return false
-        }
-        viewModelScope.launch {
-            repository.updateOwnerPin(newPin.trim())
-            _messages.tryEmit("تم تغيير رمز الدخول السري بنجاح")
-        }
+    fun unlockOwnerMode(pin: String): Boolean {
+        if (!uiState.value.ready || pin.trim() != catalog.value?.settings?.ownerPin) return false
+        query.value = ""
+        role.value = UserRole.OWNER
         return true
     }
 
-    fun updateStoreId(storeId: String) {
-        viewModelScope.launch {
-            repository.updateStoreId(storeId)
-            _messages.tryEmit("تم تحديث معرف المتجر (store_id)")
-        }
+    fun switchToStaffMode() {
+        role.value = UserRole.STAFF
+        tab.value = AppTab.CATALOG
+        selectedSupplier.value = null
+        query.value = ""
+        reading?.cancel()
+        scan.value = Scan()
+        undo.value = emptyMap()
     }
 
-    fun saveSupplier(supplier: Supplier) {
-        viewModelScope.launch {
-            repository.saveSupplier(supplier)
-            _messages.tryEmit("تم حفظ بيانات التاجر: ${supplier.name}")
-        }
+    fun filterBySupplier(id: String?) {
+        if (role.value != UserRole.OWNER) return
+        selectedSupplier.value = id
+        query.value = ""
+        selectTab(AppTab.CATALOG)
     }
 
-    fun deleteSupplier(supplierId: String) {
+    private fun edit(message: String, onFailure: (String) -> Unit = { events.tryEmit(it) },
+                     block: suspend () -> Unit) {
+        if (role.value != UserRole.OWNER) return
         viewModelScope.launch {
-            if (_selectedSupplierFilterId.value == supplierId) {
-                _selectedSupplierFilterId.value = null
+            changes.withLock {
+                if (role.value != UserRole.OWNER) return@withLock
+                try {
+                    withContext(Dispatchers.IO) {
+                        files.auto(db.withTransaction { repository.exportBackupJson() })
+                        block()
+                    }
+                    if (role.value == UserRole.OWNER) events.tryEmit(message)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (role.value == UserRole.OWNER) onFailure(e.message?.takeIf {
+                        (it.firstOrNull()?.code ?: 0) in 1536..1791
+                    } ?: "تعذر الحفظ. راجع البيانات والمساحة المتاحة.")
+                }
             }
-            repository.deleteSupplier(supplierId)
-            _messages.tryEmit("تم حذف التاجر")
         }
     }
 
-    fun saveProduct(product: Product, units: List<ProductUnit>) {
-        viewModelScope.launch {
-            repository.saveProduct(product, units)
-            _messages.tryEmit("تم حفظ المنتج: ${product.name}")
-        }
+    fun updateExchangeRates(sar: Double, usd: Double) = edit("تم تحديث تكلفة الاستبدال") {
+        require(sar.isFinite() && usd.isFinite() && sar >= 1 && usd >= 1)
+        repository.updateRates(sar, usd)
+    }
+    fun setYerRounding(value: YerRoundingMode) = edit("تم حفظ التقريب") { repository.setYerRounding(value) }
+    fun updateOwnerPin(current: String, new: String): Boolean {
+        if (current != catalog.value?.settings?.ownerPin || new.length !in 4..8 || !new.all(Char::isDigit)) return false
+        edit("تم تغيير الرمز") { repository.updateOwnerPin(new) }
+        return true
+    }
+    fun saveSupplier(s: Supplier) = edit("تم حفظ التاجر") { repository.saveSupplier(s) }
+    fun deleteSupplier(id: String) = edit("تم حذف التاجر") {
+        require(catalog.value!!.bills.none { it.supplierId == id } &&
+            catalog.value!!.products.none { it.product.supplierId == id }) { "التاجر مرتبط بمنتجات أو فواتير" }
+        repository.deleteSupplier(id)
     }
 
-    fun deleteProduct(productId: String) {
-        viewModelScope.launch {
-            repository.deleteProduct(productId)
-            _messages.tryEmit("تم حذف المنتج")
+    fun saveProduct(p: Product, units: List<ProductUnit>) = edit("تم حفظ المنتج") {
+        val data = requireNotNull(catalog.value)
+        val old = data.products.find { it.product.id == p.id }
+        require(data.products.none { other -> other.product.id != p.id &&
+            (other.product.barcode.codes().any { it in p.barcode.codes() } ||
+                (old == null && other.product.name.normalized() == p.name.normalized())) }) {
+            "الصنف موجود. افتح المنتج لتعديله أو اربطه بفاتورة تاجر آخر"
         }
+        val supplier = data.vendors.single { it.id == p.supplierId }
+        val priceChanged = old == null || old.product.supplierId != p.supplierId ||
+            old.units.map { it.purchasePrice to it.piecesPerUnit } != units.map { it.purchasePrice to it.piecesPerUnit }
+        db.withTransaction {
+            repository.saveProduct(p, units)
+            if (priceChanged) openingBill(ProductWithDetails(p, supplier, units), data.settings)?.let {
+                db.dao().insertBill(it.record())
+            }
+        }
+        undo.value = emptyMap()
     }
 
-    // --- AI Invoice Scanner (Gemini via Firebase AI Logic) ---
-
-    fun selectInvoiceSupplier(supplierId: String) {
-        _selectedInvoiceSupplierId.value = supplierId
-        val current = _invoiceScanState.value
-        if (current is InvoiceScanState.Review) {
-            _invoiceScanState.value = current.copy(supplierId = supplierId)
+    fun deleteProduct(id: String) = edit("تم حذف المنتج") {
+        require(catalog.value!!.bills.none { !it.opening && it.costs.any { c -> c.productId == id } }) {
+            "لا يمكن حذف منتج مرتبط بفاتورة"
         }
+        repository.deleteProduct(id)
+        undo.value = emptyMap()
     }
 
-    fun scanInvoiceBitmap(bitmap: Bitmap) {
-        val state = uiState.value
-        val supplierId = state.selectedInvoiceSupplierId ?: state.suppliers.firstOrNull()?.id
-        val supplier = state.suppliers.firstOrNull { it.id == supplierId }
-        if (supplier == null) {
-            _invoiceScanState.value = InvoiceScanState.Error("يرجى إضافة تاجر أولاً قبل مسح الفاتورة.")
-            return
-        }
+    fun setSales(values: Map<String, Double?>, revert: Boolean = false) = edit("تم تحديث أسعار البيع") {
+        val before = catalog.value!!.products.flatMap { it.units }.filter { it.id in values }
+            .associate { it.id to it.manualSellingPrice }
+        require(before.keys == values.keys)
+        repository.ledger.changeSales(values)
+        undo.value = if (revert) emptyMap() else before
+    }
 
-        viewModelScope.launch {
-            _invoiceScanState.value = InvoiceScanState.Scanning
+    fun readInvoice(uris: List<Uri>, supplier: Supplier) {
+        if (role.value != UserRole.OWNER || scan.value.busy || uris.isEmpty()) return
+        scan.value = Scan(supplier.id, busy = true)
+        reading = viewModelScope.launch {
+            var saved = emptyList<java.io.File>()
             try {
-                val extracted = invoiceScanner.extractInvoiceItems(bitmap, supplier)
-                if (extracted.isEmpty()) {
-                    _invoiceScanState.value = InvoiceScanState.Error(
-                        "لم يتمكن الذكاء الاصطناعي من قراءة أصناف واضحة في الصورة. جرب تصوير الفاتورة بإضاءة أوضح."
-                    )
-                } else {
-                    _invoiceScanState.value = InvoiceScanState.Review(
-                        supplierId = supplier.id,
-                        items = extracted
-                    )
+                val draft = withContext(Dispatchers.IO) {
+                    saved = files.originals(uris)
+                    InvoiceScannerService().read(saved, supplier, uiState.value.settings)
                 }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Invoice scanning timed out", e)
-                _invoiceScanState.value = InvoiceScanState.Error(
-                    "انتهت مهلة قراءة الفاتورة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى."
-                )
-            } catch (e: CancellationException) {
-                throw e
+                scan.value = Scan(supplier.id, draft)
             } catch (e: Exception) {
-                Log.e(TAG, "Invoice scanning failed", e)
-                _invoiceScanState.value = InvoiceScanState.Error(
-                    e.localizedMessage ?: "حدث خطأ أثناء قراءة الفاتورة بالذكاء الاصطناعي."
-                )
+                currentCoroutineContext().ensureActive()
+                val message = if (saved.isEmpty()) "تعذّر فتح المستند. الحد الإجمالي 12 ميغابايت."
+                    else "تعذرت القراءة الآلية. تحقق من Firebase والاتصال أو أدخل البيانات يدوياً مع المرفق."
+                scan.value = Scan(supplier.id, if (saved.isEmpty()) null else
+                    manual(supplier).copy(files = saved.map { it.name }, warning = message), error = message)
             }
         }
     }
 
-    fun updateScannedItem(updated: ScannedInvoiceItem) {
-        _invoiceScanState.update { current ->
-            if (current is InvoiceScanState.Review) {
-                current.copy(items = current.items.map { if (it.id == updated.id) updated else it })
-            } else {
-                current
-            }
+    fun manual(s: Supplier) = BillDraft(currency = s.defaultCurrency,
+        rate = PricingEngine.toYer(1.0, s.defaultCurrency, uiState.value.settings).toString(),
+        discount = s.invoiceDiscountPercent.toString(),
+        date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
+
+    fun commit(bill: Bill) {
+        if (scan.value.busy || scan.value.draft != bill.draft || role.value != UserRole.OWNER) return
+        scan.value = scan.value.copy(busy = true)
+        edit("حُفظت الفاتورة دون تغيير أسعار البيع", { scan.value = scan.value.copy(busy = false, error = it) }) {
+            repository.ledger.commit(bill, catalog.value!!.settings)
+            scan.value = Scan()
         }
     }
 
-    fun removeScannedItem(itemId: String) {
-        _invoiceScanState.update { current ->
-            if (current is InvoiceScanState.Review) {
-                current.copy(items = current.items.filterNot { it.id == itemId })
-            } else {
-                current
-            }
-        }
+    suspend fun backup() = withContext(Dispatchers.IO) {
+        check(role.value == UserRole.OWNER)
+        db.withTransaction { repository.exportBackupJson() }
     }
 
-    fun addManualScannedRow() {
-        _invoiceScanState.update { current ->
-            if (current is InvoiceScanState.Review) {
-                current.copy(
-                    items = current.items + ScannedInvoiceItem(
-                        name = "",
-                        category = "عام",
-                        unitName = "حبة",
-                        quantity = 1,
-                        piecesPerUnit = 1,
-                        purchasePrice = 0.0,
-                        selected = true
-                    )
-                )
-            } else {
-                current
-            }
-        }
+    fun restore(json: String) = edit("تمت استعادة البيانات") {
+        repository.importBackupJson(json).getOrThrow()
+        undo.value = emptyMap()
+        scan.value = Scan()
     }
-
-    fun resetInvoiceScanner() {
-        _invoiceScanState.value = InvoiceScanState.Idle
-    }
-
-    fun commitScannedItemsToCatalog() {
-        val current = _invoiceScanState.value
-        if (current !is InvoiceScanState.Review) return
-        val selectedItems = current.items.filter { it.selected && it.name.isNotBlank() && it.purchasePrice > 0.0 }
-        if (selectedItems.isEmpty()) {
-            _messages.tryEmit("يرجى التأكد من تحديد صنف واحد على الأقل باسم وسعر صحيح")
-            return
-        }
-
-        val storeId = uiState.value.settings.storeId
-        viewModelScope.launch {
-            selectedItems.forEach { item ->
-                val productId = UUID.randomUUID().toString()
-                val defaultImage = when {
-                    item.category.contains("شامبو") -> SeedData.IMG_SHAMPOO
-                    item.category.contains("عطر") || item.category.contains("عطور") -> SeedData.IMG_PERFUME
-                    item.category.contains("كريم") -> SeedData.IMG_CREAM
-                    else -> SeedData.IMG_CARE
-                }
-                val product = Product(
-                    id = productId,
-                    storeId = storeId,
-                    name = item.name.trim(),
-                    category = item.category.trim().ifEmpty { "عام" },
-                    supplierId = current.supplierId,
-                    barcode = "",
-                    imageUri = defaultImage,
-                    notes = "مضاف من فاتورة مورد (الكمية: ${item.quantity})"
-                )
-                val units = mutableListOf(
-                    ProductUnit(
-                        id = UUID.randomUUID().toString(),
-                        productId = productId,
-                        storeId = storeId,
-                        unitName = item.unitName.trim().ifEmpty { "حبة" },
-                        piecesPerUnit = item.piecesPerUnit.coerceAtLeast(1),
-                        purchasePrice = item.purchasePrice,
-                        manualSellingPrice = item.manualSellingPrice,
-                        sortOrder = 0
-                    )
-                )
-                // If scanned unit is a bulk unit (dozen/carton), automatically add a calculated piece unit too!
-                if (item.piecesPerUnit > 1) {
-                    val piecePurchase = item.purchasePrice / item.piecesPerUnit.toDouble()
-                    units.add(
-                        0,
-                        ProductUnit(
-                            id = UUID.randomUUID().toString(),
-                            productId = productId,
-                            storeId = storeId,
-                            unitName = "حبة (مفرد)",
-                            piecesPerUnit = 1,
-                            purchasePrice = piecePurchase,
-                            manualSellingPrice = null,
-                            sortOrder = 0
-                        )
-                    )
-                }
-                repository.saveProduct(product, units)
-            }
-            _invoiceScanState.value = InvoiceScanState.Idle
-            _activeTab.value = AppTab.CATALOG
-            _messages.tryEmit("تم اعتماد وإضافة ${selectedItems.size} صنف إلى الكتالوج بنجاح")
-        }
-    }
-
-    // --- Backup & Export ---
-
-    suspend fun generateBackupJson(): String = repository.exportBackupJson()
-
-    suspend fun generatePriceListCsv(): String = repository.exportPriceListCsv()
-
-    fun importBackupJson(jsonText: String) {
-        viewModelScope.launch {
-            val result = repository.importBackupJson(jsonText)
-            result.onSuccess { count ->
-                _messages.tryEmit("تم استعادة النسخة الاحتياطية بنجاح ($count منتج)")
-            }.onFailure { err ->
-                Log.e(TAG, "Backup import failed", err)
-                _messages.tryEmit("فشل استيراد الملف: تأكد أنه نسخة احتياطية صالحة من تطبيق تسعيرة")
-            }
-        }
-    }
+    override fun onCleared() { sync.close() }
 }

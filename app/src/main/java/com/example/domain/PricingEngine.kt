@@ -68,7 +68,7 @@ object PricingEngine {
         val suggestedSellingBase = netCostBase * (1.0 + defaultMargin / 100.0)
 
         val isManual = unit.manualSellingPrice != null && unit.manualSellingPrice > 0.0
-        val rawSellingBase = if (isManual) unit.manualSellingPrice!! else suggestedSellingBase
+        val rawSellingBase = if (isManual) fromYer(unit.manualSellingPrice!!, supplierCurrency, settings) else suggestedSellingBase
 
         // Convert to display currency
         val purchaseDisplay = convert(unit.purchasePrice, supplierCurrency, targetCurrency, settings)
@@ -85,7 +85,7 @@ object PricingEngine {
         val rawFinalDisplay = convert(rawSellingBase, supplierCurrency, targetCurrency, settings)
         val finalSellingDisplay = when {
             // Preserve exact manual YER price if the owner explicitly pinned it in YER
-            isManual && supplierCurrency == CurrencyCode.YER && targetCurrency == CurrencyCode.YER -> rawFinalDisplay
+            isManual && targetCurrency == CurrencyCode.YER -> unit.manualSellingPrice!!
             targetCurrency == CurrencyCode.YER -> applyYerRounding(rawFinalDisplay, settings.yerRounding)
             else -> rawFinalDisplay
         }

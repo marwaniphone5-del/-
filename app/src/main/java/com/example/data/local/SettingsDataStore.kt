@@ -34,7 +34,7 @@ class SettingsDataStore(private val context: Context) {
     val settingsFlow: Flow<AppSettings> = context.taseerahDataStore.data.map { prefs ->
         AppSettings(
             storeId = prefs[Keys.STORE_ID] ?: AppSettings.DEFAULT_STORE_ID,
-            activeCurrency = CurrencyCode.fromString(prefs[Keys.ACTIVE_CURRENCY]),
+            activeCurrency = CurrencyCode.YER,
             sarToYerRate = prefs[Keys.SAR_TO_YER] ?: 430.0,
             usdToYerRate = prefs[Keys.USD_TO_YER] ?: 1620.0,
             yerRounding = YerRoundingMode.fromString(prefs[Keys.YER_ROUNDING]),

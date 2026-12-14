@@ -10,6 +10,25 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TaseerahDao {
 
+    @Query("SELECT * FROM bills WHERE id != '__yer_v2' ORDER BY saved DESC, rowid DESC")
+    fun observeBills(): Flow<List<BillRecord>>
+
+    @Query("SELECT * FROM bills WHERE id != '__yer_v2' ORDER BY saved DESC, rowid DESC")
+    suspend fun bills(): List<BillRecord>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM bills WHERE id = '__yer_v2')")
+    suspend fun converted(): Boolean
+
+    @Insert
+    suspend fun insertBill(bill: BillRecord)
+
+    @Query("DELETE FROM bills")
+    suspend fun clearBills()
+
+    @Query("UPDATE product_units SET manualSellingPrice = :price WHERE id = :id")
+    suspend fun setSale(id: String, price: Double?)
+
+
     @Query("SELECT * FROM suppliers ORDER BY name ASC")
     fun observeSuppliers(): Flow<List<SupplierEntity>>
 
