@@ -23,7 +23,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "ar-rYE-w390dp-h844dp-xhdpi")
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class ExampleRobolectricTest {
 
     @get:Rule(order = 0)
@@ -46,6 +47,21 @@ class ExampleRobolectricTest {
         assertEquals("تسعيرة", appName)
     }
 
+    private fun capture(name: String) {
+        if (System.getenv("TASEERAH_SCREENSHOTS") != "1") return
+        composeTestRule.waitForIdle()
+        composeTestRule.runOnIdle {
+            val view = composeTestRule.activity.window.decorView
+            val image = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(image))
+            val directory = java.io.File("build/screenshots").apply { mkdirs() }
+            java.io.File(directory, "$name.png").outputStream().use {
+                check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+            image.recycle()
+        }
+    }
+
     @Test
     fun `seller starts in categories and owner can open invoice review`() {
         composeTestRule.waitUntil(timeoutMillis = 15_000L) {
@@ -53,6 +69,7 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("currency_tab_yer").assertDoesNotExist()
         composeTestRule.onNodeWithTag("product_card_prod_head_shoulders").assertDoesNotExist()
+        capture("catalog")
         composeTestRule.onNodeWithTag("category_شامبو").performClick()
         composeTestRule.onNodeWithTag("catalog_search_input").performTextInput("DEMO-001")
         composeTestRule.waitUntil(timeoutMillis = 5000) {
@@ -67,7 +84,9 @@ class ExampleRobolectricTest {
             composeTestRule.onAllNodesWithTag("nav_tab_invoice_scanner").fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithTag("nav_tab_invoice_scanner").performClick()
-        composeTestRule.onNodeWithTag("manual_invoice").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("manual_invoice").performScrollTo()
+        capture("invoice")
+        composeTestRule.onNodeWithTag("manual_invoice").performClick()
         composeTestRule.onNodeWithTag("invoice_supplier_selector").assertExists()
     }
 }

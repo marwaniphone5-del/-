@@ -51,6 +51,13 @@ jobs:
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36.1' 'build-tools;36.0.0'
       - run: bash gradlew --no-configuration-cache :app:assembleDebug :app:testDebugUnitTest
+        env:
+          TASEERAH_SCREENSHOTS: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtl-screenshots
+          path: app/build/screenshots/*.png
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -71,4 +78,11 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Scan resolved release dependencies
+        run: |
+          bash gradlew --no-configuration-cache -I tools/runtime.init.gradle :app:runtimeInventory
+          curl -fsSL https://github.com/google/osv-scanner/releases/download/v2.2.2/osv-scanner_linux_amd64 -o "$RUNNER_TEMP/osv"
+          echo "c799274b682e0437c802d4714a136ad09b39c65547c460049ba5358d28afa576  $RUNNER_TEMP/osv" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv"
+          "$RUNNER_TEMP/osv" scan source -L app/build/audit/gradle.lockfile
       - run: bash gradlew --no-configuration-cache :app:lintDebug

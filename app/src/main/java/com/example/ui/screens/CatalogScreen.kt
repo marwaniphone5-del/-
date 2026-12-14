@@ -84,9 +84,9 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
     var archive by remember { mutableStateOf(false) }
     var bulk by remember { mutableStateOf(false) }
     val undo by vm.undo.collectAsState()
-    val prefs = remember { context.getSharedPreferences("browse_${state.role}_${state.sync.owner}", 0) }
-    var stars by remember { mutableStateOf(prefs.getStringSet("stars", emptySet()).orEmpty().toSet()) }
-    var recent by remember { mutableStateOf(prefs.getString("history", "").orEmpty().lines().filter(String::isNotBlank)) }
+    val prefs = remember(state.role, state.sync.owner) { context.getSharedPreferences("browse_${state.role}_${state.sync.owner}", 0) }
+    var stars by remember(prefs) { mutableStateOf(prefs.getStringSet("stars", emptySet()).orEmpty().toSet()) }
+    var recent by remember(prefs) { mutableStateOf(prefs.getString("history", "").orEmpty().lines().filter(String::isNotBlank)) }
     fun record() {
         if (query.isBlank()) return
         recent = (listOf(query.trim()) + recent).distinct().take(6)
@@ -106,24 +106,31 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
             else -> reset()
         }
     }
-    val group = state.allProducts.filter { p ->
-        supplier == null || p.product.supplierId == supplier || state.offers[p.product.id].orEmpty().any { it.bill.supplierId == supplier }
+    val counts = remember(state.allProducts) {
+        state.allProducts.groupingBy { it.product.category }.eachCount()
     }
+    val group = remember(state.allProducts, state.offers, supplier) {
+        if (supplier == null) state.allProducts else state.allProducts.filter { p ->
+            p.product.supplierId == supplier || state.offers[p.product.id].orEmpty().any { it.bill.supplierId == supplier }
+        }
+    }
+    val term = query.normalized()
+    val barcode = query.latinDigits().trim()
     val list = if (home) emptyList() else group.filter { p ->
         val item = p.product
-        val offers = state.offers[item.id].orEmpty().distinctBy { it.bill.supplierId }
+        val offers = state.offers[item.id].orEmpty()
         (category == null || item.category == category) &&
             (mode != "المفضلة" || item.id in stars) &&
-            (mode != "مقارنة التجار" || offers.size > 1) &&
+            (mode != "مقارنة التجار" || offers.any { it.bill.supplierId != offers.first().bill.supplierId }) &&
             (mode != "تنبيهات الأسعار" || state.offers[item.id].orEmpty().let { history ->
                 val last = history.firstOrNull()
                 val prior = history.drop(1).find { it.bill.supplierId == last?.bill?.supplierId }
                 last != null && ((prior != null && movement(prior.yer, last.yer) != Movement.SAME) ||
                     p.units.any { u -> u.manualSellingPrice?.let { it <= last.unitYer(u) } == true })
             }) &&
-            (query.isBlank() || item.name.normalized().contains(query.normalized()) ||
-                item.barcode.codes().any { it.contains(query.latinDigits().trim()) } ||
-                item.category.normalized().contains(query.normalized()))
+            (query.isBlank() || item.name.normalized().contains(term) ||
+                item.barcode.codes().any { it.contains(barcode) } ||
+                item.category.normalized().contains(term))
     }
     val scroll = rememberLazyListState()
     LaunchedEffect(query, category, mode, supplier) { scroll.scrollToItem(0) }
@@ -171,7 +178,7 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                                 color = CardSurface, shape = RoundedCornerShape(16.dp)) {
                                 Column(Modifier.padding(16.dp)) {
                                     Title(name)
-                                    Text("${state.allProducts.count { it.product.category == name }} منتج", color = TextMuted)
+                                    Text("${counts[name] ?: 0} منتج", color = TextMuted)
                                 }
                             }
                         }
