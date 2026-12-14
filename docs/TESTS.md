@@ -10,6 +10,19 @@ Android candidate on [2f96f3f](https://github.com/marwaniphone5-del/-/commit/2f9
 | Runtime | OSV-Scanner 2.2.2 flagged Guava before the fix. After 33.7.2-android, OSV reported no known issues across 248 resolved Maven coordinates. This is a point-in-time check. |
 | Android lint | Completed with 0 errors and 30 warnings. 8 unused resources, 7 icon issues, 6 version notices, 5 KTX suggestions, 2 catalog suggestions, 1 redundant label and 1 reflective resource lookup. |
 
+## Final local run
+
+**22 Android project tests passed, 0 failed, 0 skipped.** JUnit reports contained 8 purchase scenarios, 3 restore integrity checks, 2 ledger/export tests, 3 Compose/app tests, 3 decimal checks, 2 pricing tests and the README calculation. The two Firestore tests are separate. Full Gradle debug build plus tests succeeded in 58 seconds and demo assembly in 20 seconds with a warm cache. These are build times only.
+
+APK archives passed integrity and apksigner v2 verification. Both target SDK 36, minimum API 24. The demo uses the .demo package suffix and has no INTERNET permission. These local debug signatures are not production update keys. Hashes refer to this delivery only, not independently signed CI builds.
+
+~~~text
+5d12eee40d575433575f4552b3ed4be1b673fba8e2f68022115c9b1b96eec410  Taseerah-local-alpha01.apk
+8d713ce70f740459a9c25bb002fc5e214e3367f42f9b08be7ae33bb80f9823eb  Taseerah-demo-alpha01.apk
+~~~
+
+نجح 22 اختبارًا للتطبيق دون تخطٍّ أو إخفاق، إضافة إلى اختبارين لقواعد الصلاحيات. تم التحقق من سلامة الملفين وتوقيعهما التجريبي. النسخة التجريبية بحزمة منفصلة ودون إذن الإنترنت. التوقيع لا يضمن قبول التحديث فوق تثبيت سابق.
+
 ## Reproduction
 
 Use a checkout without local cloud credentials. The commands below use the repository wrapper for contributors. The local run used the checksum-matched Gradle distribution directly. A second workspace reproduced the runtime inventory offline. Its concurrent build daemon exited during DEX merging, so that run is excluded from the test counts.

@@ -6,6 +6,12 @@ Taseerah is an Arabic, right-to-left Android app for small shops. It helps a buy
 
 For example, two cartons of 10 pieces at SAR 55 each, a 10% invoice discount and two free pieces give a cost of SAR 99 ÷ 22 = **SAR 4.50 per piece**. At a sample rate of YER 140 per SAR, that's YER 630. Changing today's rate should never rewrite the original invoice.
 
+## Inside the app
+
+Real Compose screens rendered in Robolectric with Arabic synthetic fixtures. Browse categories, then search for DEMO-001.
+
+<img src="docs/images/catalog.png" alt="الأقسام · Catalog" width="260"> <img src="docs/images/search.png" alt="أسعار البيع · Search" width="260">
+
 ## Try a development build
 
 Use JDK 21, Android SDK command-line tools, an exported ANDROID_HOME, and an Android 7.0+ device or emulator with adb. First build requires downloads. From the repository root:
