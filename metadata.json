@@ -1,0 +1,6 @@
+{
+  "name": "تسعيرة",
+  "description": "دليل أسعار ومقارنة موردين فائق السرعة للمحلات التجارية في اليمن مع قارئ فواتير بالذكاء الاصطناعي",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
