@@ -160,6 +160,9 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                         if (state.suppliers.isEmpty()) TextButton({ vm.selectTab(AppTab.SUPPLIERS) }) { Text("إضافة تاجر") }
                     }
                 }
+                if (!owner && state.allProducts.isEmpty() && state.sync.owner.isBlank()) item {
+                    Text("القائمة فارغة. افتح وضع المالك لإضافة تاجر ومنتجات أو اربط جهاز البائع.", color = TextMuted)
+                }
                 item { Title("الأقسام") }
                 items(state.categories.chunked(2)) { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

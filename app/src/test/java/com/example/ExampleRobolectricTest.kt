@@ -1,6 +1,12 @@
 package com.example
 
 import android.content.Context
+import com.example.data.local.SettingsDataStore
+import com.example.data.local.TaseerahDatabase
+import com.example.data.local.TaseerahRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.rules.ExternalResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -20,7 +26,17 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ExampleRobolectricTest {
 
-    @get:Rule
+    @get:Rule(order = 0)
+    val fixture = object : ExternalResource() {
+        override fun before() {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            runBlocking(Dispatchers.IO) {
+                TaseerahRepository(TaseerahDatabase.getInstance(context), SettingsDataStore(context)).ensureSeeded()
+            }
+        }
+    }
+
+    @get:Rule(order = 1)
     val composeTestRule = createAndroidComposeRule<MainActivity>()
 
     @Test
@@ -38,7 +54,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("currency_tab_yer").assertDoesNotExist()
         composeTestRule.onNodeWithTag("product_card_prod_head_shoulders").assertDoesNotExist()
         composeTestRule.onNodeWithTag("category_شامبو").performClick()
-        composeTestRule.onNodeWithTag("catalog_search_input").performTextInput("6281006410012")
+        composeTestRule.onNodeWithTag("catalog_search_input").performTextInput("DEMO-001")
         composeTestRule.waitUntil(timeoutMillis = 5000) {
             composeTestRule.onAllNodesWithTag("product_card_prod_head_shoulders").fetchSemanticsNodes().isNotEmpty()
         }

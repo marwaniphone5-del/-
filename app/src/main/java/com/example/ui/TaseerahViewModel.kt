@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import com.example.BuildConfig
+import com.example.data.ai.InvoiceReader
 import com.example.data.ai.InvoiceScannerService
 import com.example.data.local.*
 import com.example.domain.*
@@ -38,7 +40,15 @@ data class Scan(val supplierId: String = "", val draft: BillDraft? = null,
 private data class Catalog(val settings: AppSettings, val vendors: List<Supplier>,
     val products: List<ProductWithDetails>, val bills: List<Bill>)
 
-class TaseerahViewModel(application: Application) : AndroidViewModel(application) {
+class TaseerahViewModel(
+    application: Application,
+    private val invoiceReader: InvoiceReader?
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(
+        application, if (BuildConfig.DEMO) null else InvoiceReader { files, supplier, settings ->
+            InvoiceScannerService().read(files, supplier, settings)
+        }
+    )
     private val db = TaseerahDatabase.getInstance(application)
     private val repository = TaseerahRepository(db, SettingsDataStore(application))
     val files = ShopFiles(application)
@@ -91,7 +101,7 @@ class TaseerahViewModel(application: Application) : AndroidViewModel(application
     fun retryInitialization() {
         viewModelScope.launch {
             try {
-                repository.ensureSeeded()
+                if (BuildConfig.DEMO) repository.ensureSeeded()
                 repository.ledger.initialize(repository.settings.first())
                 val count = db.dao().getAllProductsWithUnitsOnce().size
                 val bills = db.dao().bills().size
@@ -231,6 +241,7 @@ class TaseerahViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun readInvoice(uris: List<Uri>, supplier: Supplier) {
+        val reader = invoiceReader ?: return
         if (role.value != UserRole.OWNER || scan.value.busy || uris.isEmpty()) return
         scan.value = Scan(supplier.id, busy = true)
         reading = viewModelScope.launch {
@@ -238,7 +249,7 @@ class TaseerahViewModel(application: Application) : AndroidViewModel(application
             try {
                 val draft = withContext(Dispatchers.IO) {
                     saved = files.originals(uris)
-                    InvoiceScannerService().read(saved, supplier, uiState.value.settings)
+                    reader.read(saved, supplier, uiState.value.settings)
                 }
                 scan.value = Scan(supplier.id, draft)
             } catch (e: Exception) {

@@ -39,7 +39,11 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "deadline exceeded",
 )
 
-class InvoiceScannerService {
+fun interface InvoiceReader {
+    suspend fun read(files: List<File>, supplier: Supplier, settings: AppSettings): BillDraft
+}
+
+class InvoiceScannerService : InvoiceReader {
 
     private val invoiceSchema = Schema.obj(mapOf(
         "vendor" to Schema.string(), "number" to Schema.string(), "date" to Schema.string(),
@@ -99,19 +103,19 @@ class InvoiceScannerService {
             return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientAiFailure(e)) {
                 throw e
             }
-            Log.w(TAG, "Primary model hit transient error; falling back", e)
+            Log.w(TAG, "Primary model hit transient error; falling back")
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
 
-    suspend fun read(files: List<File>, supplier: Supplier, settings: AppSettings): BillDraft {
+    override suspend fun read(files: List<File>, supplier: Supplier, settings: AppSettings): BillDraft {
         val prompt = content {
             for (file in files) {
                 val bytes = file.readBytes()

@@ -22,11 +22,11 @@ fun TopCurrencyHeader(role: UserRole, onPair: () -> Unit, onRoleToggleClick: () 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Default.Storefront, null)
             Column(Modifier.weight(1f)) {
-                Text("تسعيرة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(if (com.example.BuildConfig.DEMO) "تسعيرة • تجريبي" else "تسعيرة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(if (owner) "المالك  •  التكلفة النهائية" else "البائع  •  أسعار البيع",
                     style = MaterialTheme.typography.labelSmall, color = NavyContainer)
             }
-            if (!owner) IconButton(onClick = onPair) { Icon(Icons.Default.Sync, "ربط جهاز البائع") }
+            if (!owner && !com.example.BuildConfig.DEMO) IconButton(onClick = onPair) { Icon(Icons.Default.Sync, "ربط جهاز البائع") }
             Surface(onClick = onRoleToggleClick, color = NavySecondary, contentColor = Color.White,
                 modifier = Modifier.testTag("role_toggle_button"), shape = MaterialTheme.shapes.medium) {
                 Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

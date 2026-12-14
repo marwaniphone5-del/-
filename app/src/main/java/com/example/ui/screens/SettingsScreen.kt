@@ -269,7 +269,7 @@ fun SettingsScreen(
             }
         }
 
-        item {
+        if (!com.example.BuildConfig.DEMO) item {
             SettingsCard("مزامنة أسعار البيع", "يرى كل جهاز مصرّح له قائمة البيع فقط.", Icons.Filled.CloudQueue) {
                 SyncPanel(vm.sync, uiState.sync, true)
             }

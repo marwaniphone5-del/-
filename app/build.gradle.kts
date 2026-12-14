@@ -8,7 +8,15 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val demoRequested = providers.gradleProperty("demo").orNull == "true"
+
 android {
+  if (demoRequested) {
+    sourceSets.getByName("debug").apply {
+      manifest.srcFile("src/demo/AndroidManifest.xml")
+      res.srcDir("src/demo/res")
+    }
+  }
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
@@ -16,8 +24,9 @@ android {
     applicationId = "com.aistudio.taseerah.rkmxqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "2.0"
+    versionCode = 3
+    versionName = "2.1.0-alpha01"
+    buildConfigField("boolean", "DEMO", "false")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -50,6 +59,10 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      if (demoRequested) {
+        applicationIdSuffix = ".demo"
+        buildConfigField("boolean", "DEMO", "true")
+      }
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       if (rootProject.file("debug.keystore").exists()) signingConfig = signingConfigs.getByName("debugConfig")

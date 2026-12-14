@@ -64,10 +64,10 @@ object SeedData {
             Product(
                 id = "prod_head_shoulders",
                 storeId = STORE_ID,
-                name = "شامبو هيد آند شولدرز بالنعناع",
+                name = "شامبو تجريبي بالنعناع",
                 category = "شامبو",
                 supplierId = "sup_demo_a_yer",
-                barcode = "6281006410012",
+                barcode = "DEMO-001",
                 imageUri = IMG_SHAMPOO,
                 notes = "ضد القشرة - انتعاش النعناع",
                 updatedAt = now
@@ -81,10 +81,10 @@ object SeedData {
             Product(
                 id = "prod_pantene",
                 storeId = STORE_ID,
-                name = "شامبو بانتين انسيابي وحريري",
+                name = "شامبو تجريبي حريري",
                 category = "شامبو",
                 supplierId = "sup_demo_b_sar",
-                barcode = "6281006410029",
+                barcode = "DEMO-002",
                 imageUri = IMG_SHAMPOO,
                 notes = "برو فيتامين للشعر الجاف",
                 updatedAt = now - 100
@@ -98,10 +98,10 @@ object SeedData {
             Product(
                 id = "prod_sunsilk",
                 storeId = STORE_ID,
-                name = "شامبو صانسيلك بالكيراتين الذهبي",
+                name = "شامبو تجريبي بالكيراتين",
                 category = "شامبو",
                 supplierId = "sup_demo_a_yer",
-                barcode = "6281006410036",
+                barcode = "DEMO-003",
                 imageUri = IMG_SHAMPOO,
                 notes = "لمعان ونعومة فورية",
                 updatedAt = now - 200
@@ -114,26 +114,26 @@ object SeedData {
             Product(
                 id = "prod_oud_royal",
                 storeId = STORE_ID,
-                name = "عطر عود الملكي الفاخر",
+                name = "عطر عود تجريبي",
                 category = "عطور",
                 supplierId = "sup_demo_c_usd",
-                barcode = "6291107420041",
+                barcode = "DEMO-004",
                 imageUri = IMG_PERFUME,
                 notes = "ثبات عالي 24 ساعة - علبة فاخرة",
                 updatedAt = now - 300
             ) to listOf(
                 ProductUnit("u_or_1", "prod_oud_royal", STORE_ID, "حبة 100مل", 1, 14.5, null, 0),
-                ProductUnit("u_or_2", "prod_oud_royal", STORE_ID, "درزن (6 حبات)", 6, 82.0, null, 1)
+                ProductUnit("u_or_2", "prod_oud_royal", STORE_ID, "علبة (6 حبات)", 6, 82.0, null, 1)
             ),
 
             // 5. Perfume — SAR Supplier
             Product(
                 id = "prod_misk_tahara",
                 storeId = STORE_ID,
-                name = "مسك الطهارة الأبيض الأصلي",
+                name = "مسك تجريبي",
                 category = "عطور",
                 supplierId = "sup_demo_b_sar",
-                barcode = "6281006420058",
+                barcode = "DEMO-005",
                 imageUri = IMG_PERFUME,
                 notes = "ربع تولة وتولة كاملة",
                 updatedAt = now - 400
@@ -146,10 +146,10 @@ object SeedData {
             Product(
                 id = "prod_sihr_sharq",
                 storeId = STORE_ID,
-                name = "عطر سحر الشرق أو دو بارفيوم",
+                name = "عطر تجريبي بالعنبر",
                 category = "عطور",
                 supplierId = "sup_demo_c_usd",
-                barcode = "6291107420065",
+                barcode = "DEMO-006",
                 imageUri = IMG_PERFUME,
                 notes = "مزيج العنبر والياسمين",
                 updatedAt = now - 500
@@ -162,10 +162,10 @@ object SeedData {
             Product(
                 id = "prod_nivea_soft",
                 storeId = STORE_ID,
-                name = "كريم نيفيا سوفت للترطيب اليومي",
+                name = "كريم تجريبي للترطيب",
                 category = "كريمات",
                 supplierId = "sup_demo_a_yer",
-                barcode = "4005808430079",
+                barcode = "DEMO-007",
                 imageUri = IMG_CREAM,
                 notes = "بزيت الجوجوبا وفيتامين E",
                 updatedAt = now - 600
@@ -179,10 +179,10 @@ object SeedData {
             Product(
                 id = "prod_cetaphil",
                 storeId = STORE_ID,
-                name = "كريم سيتافيل للبشرة الحساسة",
+                name = "كريم تجريبي للبشرة الحساسة",
                 category = "كريمات",
                 supplierId = "sup_demo_b_sar",
-                barcode = "3499320004084",
+                barcode = "DEMO-008",
                 imageUri = IMG_CREAM,
                 notes = "خالي من العطور - طبي",
                 updatedAt = now - 700
@@ -195,10 +195,10 @@ object SeedData {
             Product(
                 id = "prod_garnier_wash",
                 storeId = STORE_ID,
-                name = "غسول وجه غارنييه بفيتامين سي",
+                name = "غسول تجريبي",
                 category = "عناية",
                 supplierId = "sup_demo_c_usd",
-                barcode = "3600542440091",
+                barcode = "DEMO-009",
                 imageUri = IMG_CARE,
                 notes = "تفتيح وتنظيف عميق للبشرة",
                 updatedAt = now - 800
@@ -211,10 +211,10 @@ object SeedData {
             Product(
                 id = "prod_vaseline_cocoa",
                 storeId = STORE_ID,
-                name = "لوشن فازلين بزبدة الكاكاو",
+                name = "لوشن تجريبي",
                 category = "عناية",
                 supplierId = "sup_demo_a_yer",
-                barcode = "6281006450100",
+                barcode = "DEMO-010",
                 imageUri = IMG_CARE,
                 notes = "ترطيب عميق طوال اليوم",
                 updatedAt = now - 900

@@ -109,15 +109,19 @@ fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
                 if (scan.error.isNotEmpty()) Text(scan.error, color = DangerRed)
                 if (d == null) {
                     Button({ change(vm.manual(s)) }, Modifier.fillMaxWidth().testTag("manual_invoice")) { Text("إدخال يدوي") }
-                    Text("تُرسل الصور وملفات PDF المحددة إلى Firebase AI للقراءة. اختر صفحات فاتورة واحدة حتى 12 ميغابايت.")
-                    OutlinedButton({
-                        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-                        camera = FileProvider.getUriForFile(context, context.packageName + ".fileprovider",
-                            File.createTempFile("invoice", ".jpg", dir))
-                        runCatching { take.launch(camera!!) }.onFailure { vm.scan.value = Scan(s.id, error = "الكاميرا غير متاحة") }
-                    }, Modifier.fillMaxWidth()) { Text("تصوير الفاتورة") }
-                    OutlinedButton({ choose.launch(arrayOf("image/*", "application/pdf")) }, Modifier.fillMaxWidth()) {
-                        Text("صور من الجهاز أو ملف PDF")
+                    if (com.example.BuildConfig.DEMO) {
+                        Text("الوضع التجريبي محلي. استخدم بيانات وهمية فقط.")
+                    } else {
+                        Text("تُرسل الصور وملفات PDF المحددة إلى Firebase AI للقراءة. اختر صفحات فاتورة واحدة حتى 12 ميغابايت.")
+                        OutlinedButton({
+                            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+                            camera = FileProvider.getUriForFile(context, context.packageName + ".fileprovider",
+                                File.createTempFile("invoice", ".jpg", dir))
+                            runCatching { take.launch(camera!!) }.onFailure { vm.scan.value = Scan(s.id, error = "الكاميرا غير متاحة") }
+                        }, Modifier.fillMaxWidth()) { Text("تصوير الفاتورة") }
+                        OutlinedButton({ choose.launch(arrayOf("image/*", "application/pdf")) }, Modifier.fillMaxWidth()) {
+                            Text("صور من الجهاز أو ملف PDF")
+                        }
                     }
                 } else {
                     if (d.vendor.isNotBlank()) Text("المورد المقروء  •  ${d.vendor}",
