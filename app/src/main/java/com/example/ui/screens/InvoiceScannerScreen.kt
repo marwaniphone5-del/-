@@ -63,11 +63,15 @@ fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
     val bill = calculation?.getOrNull()
     val duplicate = bill?.let { b -> state.bills.find { b.duplicateOf(it) } }
     var previous by remember { mutableStateOf<Bill?>(null) }
-    val check = bill?.let { runCatching { it.validate(state.allProducts) }.exceptionOrNull()?.message }
+    val check = remember(bill, state.allProducts) { bill?.let { runCatching { it.validate(state.allProducts) }.exceptionOrNull()?.message } }
     val reviews = remember(bill, state.offers, state.allProducts) {
         bill?.costs.orEmpty().associate { cost ->
             val match = match(cost.row, state.allProducts)
-            val old = state.offers[cost.productId]?.find { it.bill.supplierId == s.id }
+            val history = state.offers[cost.productId].orEmpty()
+            val multipleSizes = state.allProducts.find { it.product.id == cost.productId }?.sizes().orEmpty().size > 1
+            val old = history.find {
+                it.bill.supplierId == s.id && (!multipleSizes || it.cost.row.size() == cost.row.size())
+            }
             val status = when {
                 match.review || cost.row.uncertain -> Movement.CHECK
                 old != null && old.bill.draft.currency == bill?.draft?.currency &&
@@ -78,7 +82,7 @@ fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
             cost.row.id to Review(cost, old, status)
         }
     }
-    var verified by remember(d?.id, s.id) { mutableStateOf(false) }
+    var verified by remember(d, s.id) { mutableStateOf(false) }
     val needsCheck = d != null && d.files.isNotEmpty()
     var filter by remember(d?.id) { mutableStateOf<Movement?>(null) }
     val scroll = rememberLazyListState()
@@ -242,7 +246,7 @@ private fun ReviewLine(r: PurchaseLine, state: TaseerahUiState, b: Bill?, review
         Discount("خصم السطر", r.discount, r.percent) { n, percent -> update(r.copy(discount = n, percent = percent)) }
         Tick("يشمله خصم الفاتورة", r.eligible) { update(r.copy(eligible = it)) }
         if (r.uncertain) TextButton({ update(r.copy(uncertain = false)) }) { Text("قراءة غير مؤكدة • تأكيد بعد المراجعة", color = DangerRed) }
-        if (found.review) Text("راجع الحجم والباركود ثم اختر المنتج الصحيح", color = DangerRed)
+        if (found.review) Text("اكتب الحجم مثل 200 مل وتحقق من الباركود ثم اختر المنتج الصحيح", color = DangerRed)
         Text(product?.product?.name?.let { "مرتبط بـ $it" } ?: "منتج جديد")
         TextButton({ picker = true }) { Text("مطابقة مع الكتالوج أو إنشاء صنف مستقل") }
         if (b != null && review != null) {
@@ -261,7 +265,9 @@ private fun ReviewLine(r: PurchaseLine, state: TaseerahUiState, b: Bill?, review
                 if (old.cost.percentOff != c.percentOff) Text("الخصم ${num(old.cost.percentOff)}% ← ${num(c.percentOff)}%")
                 if (old.cost.row.freePieces != r.freePieces) Text("البونص ${old.cost.row.freePieces} ← ${r.freePieces}")
             }
-            product?.units?.forEach { u ->
+            if (product != null) product.units.forEach { u ->
+                if (product.sizes().size > 1 && r.size() != r.copy(name = "", unit = u.unitName).size())
+                    return@forEach
                 val sale = u.manualSellingPrice
                 val cost = next * u.piecesPerUnit
                 if (sale != null && cost >= sale) Text("تنبيه • ${u.unitName} للبيع بـ ${yer(sale)}، الفرق ${yer(sale-cost)}", color = DangerRed)

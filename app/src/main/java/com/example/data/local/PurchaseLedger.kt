@@ -62,7 +62,7 @@ class PurchaseLedger(private val db: TaseerahDatabase) {
             val product = base.copy(barcode = codes, updatedAt = bill.saved)
             val units = old?.units.orEmpty().toMutableList()
             fun addUnit(size: Int, name: String) {
-                if (units.none { it.piecesPerUnit == size && (size == 1 || it.unitName == name) }) {
+                if (units.none { it.piecesPerUnit == size && (size == 1 || it.unitName == name || (row.size() != null && row.size() == row.copy(name = "", unit = it.unitName).size())) }) {
                     // Keep the catalog editor's base prices in the primary supplier currency.
                     val price = old?.units?.firstOrNull()?.let { it.purchasePrice / it.piecesPerUnit }
                         ?: (cost.grossPiece * bill.rate / PricingEngine.toYer(1.0, supplier.defaultCurrency, activeSettings))

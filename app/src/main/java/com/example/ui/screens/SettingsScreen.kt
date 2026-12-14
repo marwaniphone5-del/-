@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.domain.PricingEngine
+import com.example.domain.latinDigits
 import com.example.domain.YerRoundingMode
 import com.example.ui.TaseerahUiState
 import com.example.ui.theme.AppBackground
@@ -111,7 +112,7 @@ fun SettingsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = sarRateText,
-                        onValueChange = { sarRateText = it },
+                        onValueChange = { sarRateText = it.latinDigits() },
                         label = { Text("السعودي (SAR ← YER)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -121,7 +122,7 @@ fun SettingsScreen(
                     )
                     OutlinedTextField(
                         value = usdRateText,
-                        onValueChange = { usdRateText = it },
+                        onValueChange = { usdRateText = it.latinDigits() },
                         label = { Text("الدولار (USD ← YER)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

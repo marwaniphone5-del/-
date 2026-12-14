@@ -231,7 +231,7 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                             p.units.forEach { u ->
                                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(u.unitName, Modifier.weight(1f))
-                                    val price = if (owner) offer?.unitYer(u) else u.manualSellingPrice
+                                    val price = if (owner) history.priceFor(u, supplier) else u.manualSellingPrice
                                     Text(price?.let(::yer) ?: if (owner) "تكلفة غير محددة" else "لم يُحدَّد سعر البيع",
                                         color = EmeraldPriceDark, fontWeight = FontWeight.Bold)
                                 }

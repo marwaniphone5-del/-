@@ -9,10 +9,15 @@ import kotlin.math.abs
 fun String.latinDigits() = map { it.digitToIntOrNull()?.digitToChar() ?: it }
     .joinToString("").replace('٫', '.').replace("٬", "")
 
-fun String.normalized() = latinDigits().lowercase(Locale.ROOT).replace(Regex("[أإآ]"), "ا")
-    .replace(Regex("[\\u064B-\\u065Fـ]"), "").replace(Regex("[^\\p{L}\\p{N}.]+"), " ").trim()
+private val alif = Regex("[أإآ]")
+private val marks = Regex("""[\u064B-\u065Fـ]""")
+private val punctuation = Regex("""[^\p{L}\p{N}.]+""")
+private val separators = Regex("""[,،;\s]+""")
 
-fun String.codes() = latinDigits().split(Regex("[,،;\\s]+")).filter(String::isNotBlank).distinct()
+fun String.normalized() = latinDigits().lowercase(Locale.ROOT).replace(alif, "ا")
+    .replace(marks, "").replace(punctuation, " ").trim()
+
+fun String.codes() = latinDigits().split(separators).filter(String::isNotBlank).distinct()
 fun String.amount() = latinDigits().trim().toDoubleOrNull()?.takeIf { it.isFinite() } ?: -1.0
 
 data class PurchaseLine(
@@ -111,9 +116,9 @@ fun movement(old: Double?, now: Double): Movement = when {
 
 data class Match(val id: String?, val review: Boolean, val suggestions: List<ProductWithDetails>)
 
-private fun sizeKey(text: String): List<String> =
-    Regex("""[0-9]+(?:[.][0-9]+)?\s*(?:ملل?|ملي|لتر|جرام|غرام|جم|كجم|ml|kg|g|l)""")
-        .findAll(text.normalized()).map { it.value.replace(" ", "").replace("ml", "مل") }.toList()
+private val volume = Regex("""[0-9]+(?:[.][0-9]+)?\s*(?:ملل?|ملي|لتر|جرام|غرام|جم|كجم|ml|kg|g|l)""")
+
+private fun sizeKey(text: String) = volume.findAll(text.normalized()).map { it.value.replace(" ", "").replace("ml", "مل") }.toList()
 
 private fun similar(a: String, b: String): Boolean {
     if (a.length < 4 || b.length < 4 || abs(a.length - b.length) > 1) return false
@@ -126,9 +131,23 @@ private fun similar(a: String, b: String): Boolean {
     }
 }
 
+// Older catalogs sometimes kept several bottle sizes in one product.
+// Only apply a new price to the matching size and its packs.
+fun PurchaseLine.size() = sizeKey("$name $unit").firstOrNull()
+fun ProductWithDetails.sizes() = units.flatMap { sizeKey(it.unitName) }.distinct()
+
+fun List<Offer>.priceFor(unit: ProductUnit, supplier: String? = null): Double? {
+    val size = sizeKey(unit.unitName).firstOrNull()
+    return firstOrNull { offer ->
+        (supplier == null || supplier == offer.bill.supplierId) &&
+            (offer.bill.opening || size == null || offer.cost.row.size() == null || size == offer.cost.row.size())
+    }?.unitYer(unit)
+}
+
 fun match(row: PurchaseLine, products: List<ProductWithDetails>): Match {
     val name = row.name.normalized()
-    val byCode = products.filter { p -> p.product.barcode.codes().any { it in row.barcode.codes() } }
+    val codes = row.barcode.codes()
+    val byCode = if (codes.isEmpty()) emptyList() else products.filter { p -> p.product.barcode.codes().any { it in codes } }
     val exact = products.filter { it.product.name.normalized() == name }
     val words = name.split(" ").filter { it.length > 2 }
     val near = products.filter { p ->
@@ -139,13 +158,19 @@ fun match(row: PurchaseLine, products: List<ProductWithDetails>): Match {
     val suggestions = (byCode + exact + near).distinctBy { it.product.id }
     fun result(id: String?, review: Boolean) = Match(id, review, suggestions)
     if (row.link == "+") return result(null, byCode.isNotEmpty())
-    if (row.link.isNotBlank()) return result(row.link, products.none { it.product.id == row.link } ||
-        byCode.any { it.product.id != row.link })
+    fun ambiguous(product: ProductWithDetails): Boolean {
+        val sizes = product.sizes()
+        return sizes.size > 1 && row.size() !in sizes
+    }
+    if (row.link.isNotBlank()) {
+        val linked = products.find { it.product.id == row.link }
+        return result(row.link, linked == null || ambiguous(linked) || byCode.any { it.product.id != row.link })
+    }
     val candidate = (byCode.ifEmpty { exact }).singleOrNull() ?: return result(null, suggestions.isNotEmpty())
     val p = candidate.product
     val rowSize = sizeKey(row.name + " " + row.unit)
     val knownSizes = sizeKey(p.name + " " + candidate.units.joinToString(" ") { it.unitName })
-    val conflict = (rowSize.isNotEmpty() && knownSizes.isNotEmpty() && rowSize.any { it !in knownSizes }) ||
+    val conflict = ambiguous(candidate) || (rowSize.isNotEmpty() && knownSizes.isNotEmpty() && rowSize.any { it !in knownSizes }) ||
         p.name.normalized() != name ||
         (row.barcode.isNotBlank() && p.barcode.isNotBlank() && byCode.isEmpty()) ||
         (row.category != "عام" && row.category.normalized() != p.category.normalized()) ||
@@ -180,7 +205,7 @@ fun calculate(draft: BillDraft, supplier: Supplier, products: List<ProductWithDe
         row.freePieces.count(0)
         val gross = row.price.amount().decimalValue().multiply(row.quantity.count(1).toBigDecimal()).money()
         val discount = if (draft.pricesAreNet) BigDecimal.ZERO else gross.deduction(row.discount, row.percent)
-        val found = match(row, products)
+        val found = if (row.link.isBlank()) match(row, products) else Match(row.link.takeUnless { it == "+" }, false, emptyList())
         val id = found.id ?: row.id
         require(used.add(id) && row.barcode.codes().all(codes::add) &&
             (found.id != null || names.add(row.name.normalized()))) {

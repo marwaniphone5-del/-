@@ -58,6 +58,7 @@ import com.example.domain.CurrencyCode
 import com.example.domain.PricingEngine
 import com.example.domain.Supplier
 import com.example.ui.TaseerahUiState
+import com.example.domain.latinDigits
 import com.example.ui.theme.AmberBest
 import com.example.ui.theme.AmberSurface
 import com.example.ui.theme.AppBackground
@@ -490,7 +491,7 @@ private fun SupplierEditorDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = invoiceDiscount,
-                        onValueChange = { invoiceDiscount = it },
+                        onValueChange = { invoiceDiscount = it.latinDigits() },
                         label = { Text("خصم الفاتورة %") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -498,7 +499,7 @@ private fun SupplierEditorDialog(
                     )
                     OutlinedTextField(
                         value = annualDiscount,
-                        onValueChange = { annualDiscount = it },
+                        onValueChange = { annualDiscount = it.latinDigits() },
                         label = { Text("خصم سنوي %") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -508,7 +509,7 @@ private fun SupplierEditorDialog(
 
                 OutlinedTextField(
                     value = profitMargin,
-                    onValueChange = { profitMargin = it },
+                    onValueChange = { profitMargin = it.latinDigits() },
                     label = { Text("هامش الربح الافتراضي %") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -545,6 +546,12 @@ private fun SupplierEditorDialog(
                     val cleanName = name.trim()
                     if (cleanName.isEmpty()) {
                         error = "يرجى إدخال اسم التاجر"
+                        return@Button
+                    }
+                    if (listOf(invoiceDiscount, annualDiscount).any {
+                            (it.toDoubleOrNull() ?: -1.0) !in 0.0..99.0
+                        } || (profitMargin.toDoubleOrNull() ?: -1.0) !in 0.0..10000.0) {
+                        error = "أدخل خصومات من 0 إلى 99 وهامش ربح صحيحاً"
                         return@Button
                     }
                     onSave(

@@ -30,9 +30,11 @@ import java.io.File
 
 @Composable
 fun Compare(history: List<Offer>, settings: AppSettings) {
-    val sellers = history.distinctBy { it.bill.supplierId }.sortedBy { it.current(settings) }
+    val size = history.firstOrNull()?.cost?.row?.size()
+    val sellers = history.filter { it.cost.row.size() == size }
+        .distinctBy { it.bill.supplierId }.sortedBy { it.current(settings) }
     if (sellers.size < 2) return
-    Title("مقارنة الحبة بصرف اليوم")
+    Title("مقارنة الحبة بصرف اليوم " + size.orEmpty())
     sellers.forEachIndexed { i, it ->
         val price = it.current(settings)
         Text("${it.bill.supplierName}  •  ${yer(price)}  ${it.bill.draft.date}",
@@ -61,7 +63,8 @@ fun ProductDetails(p: ProductWithDetails, state: TaseerahUiState, supplier: Stri
             Title(b.supplierName)
             Text("شراء ${c.row.unit}  •  ${c.row.price} $symbol  ×  ${c.row.quantity}")
             Text("خصم السطر ${num(c.lineDiscount)} $symbol  •  نصيبه من خصم الفاتورة ${num(c.share)} $symbol")
-            if (b.draft.pricesAreNet) Text("السعر الوارد صافٍ، لم نخصم منه مجدداً")
+            if (b.draft.pricesAreNet) Text("السعر الوارد صافٍ، لم نخصم منه مجدداً. خصم الفاتورة المسجل " +
+                b.draft.discount + if (b.draft.percent) "%" else " $symbol")
             else if (c.percentOff > 0) {
                 Text("خُصم ${num(c.percentOff)}%، ما يعادل ${num((c.lineDiscount+c.share)/c.row.quantity.toInt())} $symbol لكل وحدة مدفوعة",
                     color = EmeraldPriceDark)
@@ -79,7 +82,7 @@ fun ProductDetails(p: ProductWithDetails, state: TaseerahUiState, supplier: Stri
             Field("${u.unitName} باليمني", prices[i], true) { prices[i] = it }
             val price = prices[i].amount()
             if (offer != null && price > 0) {
-                val profit = price - offer.unitYer(u)
+                val profit = price - (history.priceFor(u, supplier) ?: return@forEachIndexed)
                 Text("ربح الوحدة ${yer(profit)}", color = if (profit < 0) DangerRed else EmeraldPriceDark)
             }
         }
@@ -89,7 +92,7 @@ fun ProductDetails(p: ProductWithDetails, state: TaseerahUiState, supplier: Stri
         history.forEach {
             val b = it.bill
             val label = if (b.opening) "إدخال يدوي • ${b.draft.date}" else "${b.draft.date}  •  ${b.draft.number}"
-            Text("$label  •  ${b.supplierName}  •  ${yer(it.yer)}",
+            Text("$label  •  ${b.supplierName}  •  ${it.cost.row.size().orEmpty()}  ${yer(it.yer)}",
                 Modifier.clickable(enabled = !b.opening) { bill = b }.padding(vertical = 6.dp))
         }
         Row {

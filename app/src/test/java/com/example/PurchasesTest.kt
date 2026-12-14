@@ -78,4 +78,19 @@ class PurchasesTest {
         assertEquals(setOf("name", "sale"), unit.keys)
         assertNull(unit["sale"])
     }
+
+    @Test fun differentBottleSizesKeepIndependentCosts() {
+        val small = ProductUnit(unitName = "حبة 100مل", purchasePrice = 10.0)
+        val large = ProductUnit(unitName = "حبة 200مل", purchasePrice = 19.0)
+        val multi = item.copy(product = item.product.copy(name = "شامبو"), units = listOf(small, large))
+        val unsized = row.copy(name = "شامبو")
+        assertTrue(match(unsized, listOf(multi)).review)
+        val initial = openingBill(multi, AppSettings())!!
+        val new = calculate(draft.copy(currency = CurrencyCode.YER, rate = "1",
+            lines = listOf(unsized.copy(unit = "حبة 200مل", price = "22"))), vendor, listOf(multi))
+        new.validate(listOf(multi))
+        val offers = listOf(new, initial).history().getValue(multi.product.id)
+        assertEquals(10.0, offers.priceFor(small)!!, 0.0001)
+        assertEquals(22.0, offers.priceFor(large)!!, 0.0001)
+    }
 }

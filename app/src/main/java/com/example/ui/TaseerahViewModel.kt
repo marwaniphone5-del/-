@@ -61,7 +61,7 @@ class TaseerahViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val uiState = combine(catalog, role, tab, startup, sync.state) { data, mode, page, status, cloud ->
-        if (data == null || !status.ready) return@combine status
+        if (data == null || !status.ready) return@combine status.copy(ready = false)
         val owner = mode == UserRole.OWNER
         val items = when {
             owner -> data.products
@@ -93,6 +93,9 @@ class TaseerahViewModel(application: Application) : AndroidViewModel(application
             try {
                 repository.ensureSeeded()
                 repository.ledger.initialize(repository.settings.first())
+                val count = db.dao().getAllProductsWithUnitsOnce().size
+                val bills = db.dao().bills().size
+                catalog.first { it != null && it.products.size == count && it.bills.size == bills }
                 startup.value = TaseerahUiState(ready = true)
             } catch (e: Exception) {
                 startup.value = TaseerahUiState(startupError = "تعذّر تهيئة قاعدة البيانات. احتفظ ببيانات التطبيق.")
