@@ -23,8 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "ar-rYE-w390dp-h844dp-xhdpi")
-@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
 class ExampleRobolectricTest {
 
     @get:Rule(order = 0)
@@ -63,13 +62,31 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `seller starts in categories and owner can open invoice review`() {
+    @Config(sdk = [36], qualifiers = "ar-rYE-w390dp-h844dp-xhdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `Arabic seller can browse and search without owner controls`() {
         composeTestRule.waitUntil(timeoutMillis = 15_000L) {
             composeTestRule.onAllNodesWithTag("category_شامبو").fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithTag("currency_tab_yer").assertDoesNotExist()
         composeTestRule.onNodeWithTag("product_card_prod_head_shoulders").assertDoesNotExist()
         capture("catalog")
+        composeTestRule.onNodeWithTag("category_شامبو").performClick()
+        composeTestRule.onNodeWithTag("catalog_search_input").performTextInput("DEMO-001")
+        composeTestRule.waitUntil(timeoutMillis = 5000) {
+            composeTestRule.onAllNodesWithTag("product_card_prod_head_shoulders").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("nav_tab_settings").assertDoesNotExist()
+        capture("search")
+    }
+
+    @Test
+    fun `seller starts in categories and owner can open invoice review`() {
+        composeTestRule.waitUntil(timeoutMillis = 15_000L) {
+            composeTestRule.onAllNodesWithTag("category_شامبو").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("currency_tab_yer").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("product_card_prod_head_shoulders").assertDoesNotExist()
         composeTestRule.onNodeWithTag("category_شامبو").performClick()
         composeTestRule.onNodeWithTag("catalog_search_input").performTextInput("DEMO-001")
         composeTestRule.waitUntil(timeoutMillis = 5000) {
@@ -85,7 +102,6 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("nav_tab_invoice_scanner").performClick()
         composeTestRule.onNodeWithTag("manual_invoice").performScrollTo()
-        capture("invoice")
         composeTestRule.onNodeWithTag("manual_invoice").performClick()
         composeTestRule.onNodeWithTag("invoice_supplier_selector").assertExists()
     }

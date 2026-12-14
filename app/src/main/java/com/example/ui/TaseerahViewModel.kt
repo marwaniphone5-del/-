@@ -167,7 +167,7 @@ class TaseerahViewModel(
                 if (role.value != UserRole.OWNER) return@withLock
                 try {
                     withContext(Dispatchers.IO) {
-                        files.auto(db.withTransaction { repository.exportBackupJson() })
+                        files.auto(db.withTransaction { repository.exportBackupJson(portable = false) })
                         block()
                     }
                     if (role.value == UserRole.OWNER) events.tryEmit(message)

@@ -98,7 +98,7 @@ class TaseerahRepository(
         dao.deleteProduct(productId)
     }
 
-    suspend fun exportBackupJson(): String {
+    suspend fun exportBackupJson(portable: Boolean = true): String {
         val currentSettings = settingsStore.getSettingsOnce()
         val supplierList = dao.getAllSuppliersOnce().map { it.toDomain() }
         val productRelations = dao.getAllProductsWithUnitsOnce()
@@ -144,7 +144,7 @@ class TaseerahRepository(
                         put("category", p.category)
                         put("supplier_id", p.supplierId)
                         put("barcode", p.barcode)
-                        put("image_uri", p.imageUri)
+                        put("image_uri", p.imageUri.takeIf { !portable || it in builtInImages }.orEmpty())
                         put("notes", p.notes)
                         put("updated_at", p.updatedAt)
                         put("units", JSONArray().apply {

@@ -72,9 +72,9 @@ object SeedData {
                 notes = "ضد القشرة - انتعاش النعناع",
                 updatedAt = now
             ) to listOf(
-                ProductUnit("u_hs_1", "prod_head_shoulders", STORE_ID, "حبة 400مل", 1, 2400.0, null, 0),
-                ProductUnit("u_hs_2", "prod_head_shoulders", STORE_ID, "درزن (12 حبة)", 12, 27600.0, null, 1),
-                ProductUnit("u_hs_3", "prod_head_shoulders", STORE_ID, "كرتون (24 حبة)", 24, 54000.0, null, 2)
+                ProductUnit("u_hs_1", "prod_head_shoulders", STORE_ID, "حبة 400مل", 1, 2400.0, 3000.0, 0),
+                ProductUnit("u_hs_2", "prod_head_shoulders", STORE_ID, "درزن (12 حبة)", 12, 27600.0, 34500.0, 1),
+                ProductUnit("u_hs_3", "prod_head_shoulders", STORE_ID, "كرتون (24 حبة)", 24, 54000.0, 66000.0, 2)
             ),
 
             // 2. Shampoo — SAR Supplier (enables instant Owner comparison in "شامبو" category!)
