@@ -1,5 +1,7 @@
 # Taseerah — Open Source Retail Cost & Supplier Management
 
+[Invoice API setup and privacy](docs/INVOICE-API.md)
+
 [العربية](README.ar.md) · [Releases](https://github.com/marwaniphone5-del/-/releases) · [Roadmap](ROADMAP.md)
 
 Taseerah is an Arabic, right-to-left Android app for small shops. It helps a buyer answer a practical question: **which supplier charges less per piece after pack sizes, discounts, free pieces and exchange rates?** Manual entry and local lookup work offline.
@@ -34,7 +36,7 @@ Use a clean test device and synthetic data. Debug signatures can differ between 
 
 - Annual rebates are separate from effective cost. There is no payment ledger. Verify calculated totals against the supplier's document.
 - Keep ZIP exports private. They can include original invoices. Owner PINs, device permissions and external product photos are excluded. Test restore on a spare device.
-- Optional Firebase AI processing sends selected documents off the device. Use manual entry for sensitive records. For sync, configure your own app/google-services.json locally, anonymous authentication and Firestore. Review [access rules](firestore.rules) before deployment. The seller price list must fit one document. Revocation cannot erase earlier copies.
+- Optional recognition sends selected documents to the configured provider or Firebase AI. Use manual entry for sensitive records. For sync, configure your own app/google-services.json locally, anonymous authentication and Firestore. Review [access rules](firestore.rules) before deployment. The seller price list must fit one document. Revocation cannot erase earlier copies.
 - [Implementation guide](ARCHITECTURE.md) · [Arabic operating guide](TASEERAH.md) · [Contribute](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Security](SECURITY.md)
 
 ## Verification and licensing

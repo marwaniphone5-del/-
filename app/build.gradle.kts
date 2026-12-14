@@ -10,7 +10,16 @@ plugins {
 
 val demoRequested = providers.gradleProperty("demo").orNull == "true"
 
+val aiPilot = providers.gradleProperty("aiPilot").orNull == "true"
+require(!(demoRequested && aiPilot)) { "Choose either offline demo or AI pilot" }
+
 android {
+  if (aiPilot) {
+    sourceSets.getByName("debug").apply {
+      manifest.srcFile("src/aiPilot/AndroidManifest.xml")
+      res.srcDir("src/aiPilot/res")
+    }
+  }
   if (demoRequested) {
     sourceSets.getByName("debug").apply {
       manifest.srcFile("src/demo/AndroidManifest.xml")
@@ -24,9 +33,10 @@ android {
     applicationId = "com.aistudio.taseerah.rkmxqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "2.1.0-alpha01"
+    versionCode = 5
+    versionName = "2.1.0-alpha03"
     buildConfigField("boolean", "DEMO", "false")
+    buildConfigField("boolean", "AI_PILOT", "false")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -59,6 +69,11 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      if (aiPilot) {
+        applicationIdSuffix = ".aipilot"
+        buildConfigField("boolean", "DEMO", "true")
+        buildConfigField("boolean", "AI_PILOT", "true")
+      }
       if (demoRequested) {
         applicationIdSuffix = ".demo"
         buildConfigField("boolean", "DEMO", "true")
@@ -96,6 +111,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  implementation("com.squareup.okhttp3:okhttp:4.12.0")
   constraints {
     implementation("com.google.guava:guava:33.7.2-android") {
       because("Resolve GHSA-xxph-c9ww-hj94 in the transitive Android runtime")

@@ -6,8 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.example.BuildConfig
-import com.example.data.ai.InvoiceReader
-import com.example.data.ai.InvoiceScannerService
+import com.example.data.ai.*
 import com.example.data.local.*
 import com.example.domain.*
 import kotlinx.coroutines.*
@@ -49,6 +48,39 @@ class TaseerahViewModel(
             InvoiceScannerService().read(files, supplier, settings)
         }
     )
+    private val access = ProviderAccess(application)
+    private val selection = MutableStateFlow(access.target())
+    val aiTarget = selection.asStateFlow()
+
+    suspend fun saveReader(target: AiTarget, input: String, test: Boolean) {
+        check(role.value == UserRole.OWNER && (!BuildConfig.DEMO || BuildConfig.AI_PILOT))
+        withContext(Dispatchers.IO) {
+            val key = input.ifBlank {
+                val old = requireNotNull(selection.value)
+                check(old.provider == target.provider)
+                access.unlock(old)
+            }
+            require(validSecret(target.provider, key))
+            ensureActive()
+            check(role.value == UserRole.OWNER)
+            if (test) {
+                if (!requestJson(target,key,emptyList()).optBoolean("ok"))
+                    throw ReaderError("لم يعطِ النموذج رد الاختبار المطلوب.")
+            } else {
+                access.save(target,key)
+                selection.value = target
+            }
+        }
+    }
+
+    suspend fun removeReader() {
+        check(role.value == UserRole.OWNER)
+        withContext(Dispatchers.IO) {
+            access.clear()
+            selection.value = null
+        }
+    }
+
     private val db = TaseerahDatabase.getInstance(application)
     private val repository = TaseerahRepository(db, SettingsDataStore(application))
     val files = ShopFiles(application)
@@ -240,8 +272,12 @@ class TaseerahViewModel(
         undo.value = if (revert) emptyMap() else before
     }
 
-    fun readInvoice(uris: List<Uri>, supplier: Supplier) {
-        val reader = invoiceReader ?: return
+    fun readInvoice(uris: List<Uri>, supplier: Supplier, approved: AiTarget?) {
+        if (approved != selection.value || (approved == null && invoiceReader == null)) return
+        if (uris.size > 20) {
+            scan.value = Scan(supplier.id, error = "اختر 20 صفحة أو أقل.")
+            return
+        }
         if (role.value != UserRole.OWNER || scan.value.busy || uris.isEmpty()) return
         scan.value = Scan(supplier.id, busy = true)
         reading = viewModelScope.launch {
@@ -249,13 +285,19 @@ class TaseerahViewModel(
             try {
                 val draft = withContext(Dispatchers.IO) {
                     saved = files.originals(uris)
-                    reader.read(saved, supplier, uiState.value.settings)
+                    ensureActive()
+                    check(role.value == UserRole.OWNER && approved == selection.value)
+                    if (approved == null) requireNotNull(invoiceReader).read(saved, supplier, uiState.value.settings)
+                    else {
+                        val reply = requestJson(approved, access.unlock(approved), saved)
+                        invoiceDraft(reply, saved, supplier, uiState.value.settings)
+                    }
                 }
                 scan.value = Scan(supplier.id, draft)
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 val message = if (saved.isEmpty()) "تعذّر فتح المستند. الحد الإجمالي 12 ميغابايت."
-                    else "تعذرت القراءة الآلية. تحقق من Firebase والاتصال أو أدخل البيانات يدوياً مع المرفق."
+                    else (e as? ReaderError)?.notice ?: "تعذرت القراءة. راجع إعدادات المزوّد أو أدخل البيانات يدوياً مع المرفق."
                 scan.value = Scan(supplier.id, if (saved.isEmpty()) null else
                     manual(supplier).copy(files = saved.map { it.name }, warning = message), error = message)
             }

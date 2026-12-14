@@ -100,6 +100,14 @@ class ExampleRobolectricTest {
         composeTestRule.waitUntil(timeoutMillis = 5000) {
             composeTestRule.onAllNodesWithTag("nav_tab_invoice_scanner").fetchSemanticsNodes().isNotEmpty()
         }
+        if (!BuildConfig.DEMO || BuildConfig.AI_PILOT) {
+            composeTestRule.onNodeWithTag("nav_tab_settings").performClick()
+            composeTestRule.onNodeWithTag("ai_config").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("provider_OPENAI").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("ai_key").performScrollTo().assertIsDisplayed()
+            composeTestRule.onNodeWithTag("provider_ROUTER").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("ai_model").assertExists()
+        }
         composeTestRule.onNodeWithTag("nav_tab_invoice_scanner").performClick()
         composeTestRule.onNodeWithTag("manual_invoice").performScrollTo()
         composeTestRule.onNodeWithTag("manual_invoice").performClick()

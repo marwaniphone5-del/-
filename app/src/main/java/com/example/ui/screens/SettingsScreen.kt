@@ -102,6 +102,11 @@ fun SettingsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (!com.example.BuildConfig.DEMO || com.example.BuildConfig.AI_PILOT) item {
+            SettingsCard("الذكاء الاصطناعي", "قراءة صور الفواتير وملفات PDF", Icons.Filled.CloudQueue) {
+                ReaderSettings(vm)
+            }
+        }
         // 1. Exchange Rates & YER Rounding
         item {
             SettingsCard(

@@ -54,10 +54,23 @@ fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
     var archive by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var camera by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val take = rememberLauncherForActivityResult(TakePicture()) { ok ->
-        if (ok) camera?.let { vm.readInvoice(listOf(it), s) }
+    val target by vm.aiTarget.collectAsState()
+    val service = target?.title ?: "Firebase AI"
+    var pending by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    if (pending.isNotEmpty()) {
+        val close = { pending = emptyList<Uri>() }
+        AlertDialog(onDismissRequest = close, title = { Text("إرسال الفاتورة للقراءة؟") },
+            text = { Text("ستُرسل الملفات المحددة بالكامل (${pending.size}) إلى $service. قد تُحسب رسوم. استخدم مستندات تجريبية بلا بيانات خاصة. راجع النتيجة قبل الحفظ.") },
+            confirmButton = { TextButton({
+                vm.readInvoice(pending, s, target)
+                close()
+            }) { Text("إرسال") } },
+            dismissButton = { TextButton(close) { Text("إلغاء") } })
     }
-    val choose = rememberLauncherForActivityResult(OpenMultipleDocuments()) { vm.readInvoice(it, s) }
+    val take = rememberLauncherForActivityResult(TakePicture()) { ok ->
+        if (ok) camera?.let { pending = listOf(it) }
+    }
+    val choose = rememberLauncherForActivityResult(OpenMultipleDocuments()) { pending = it }
     fun change(value: BillDraft) { vm.scan.value = Scan(s.id, value) }
     val calculation = remember(d, s, state.allProducts) { d?.let { runCatching { calculate(it, s, state.allProducts) } } }
     val bill = calculation?.getOrNull()
@@ -109,10 +122,14 @@ fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
                 if (scan.error.isNotEmpty()) Text(scan.error, color = DangerRed)
                 if (d == null) {
                     Button({ change(vm.manual(s)) }, Modifier.fillMaxWidth().testTag("manual_invoice")) { Text("إدخال يدوي") }
-                    if (com.example.BuildConfig.DEMO) {
+                    if (com.example.BuildConfig.DEMO && !com.example.BuildConfig.AI_PILOT) {
                         Text("الوضع التجريبي محلي. استخدم بيانات وهمية فقط.")
+                    } else if (com.example.BuildConfig.AI_PILOT && target == null) {
+                        Text("للقراءة الآلية اربط مفتاح API في الإعدادات ← الذكاء الاصطناعي.")
+                        OutlinedButton({ vm.selectTab(AppTab.SETTINGS) }) { Text("إعداد المزوّد") }
                     } else {
-                        Text("تُرسل الصور وملفات PDF المحددة إلى Firebase AI للقراءة. اختر صفحات فاتورة واحدة حتى 12 ميغابايت.")
+                        Text("المزوّد المختار • $service")
+                        Text("اختر صفحات فاتورة واحدة، حتى 20 ملفًا و12 ميغابايت إجمالًا.")
                         OutlinedButton({
                             val dir = File(context.cacheDir, "camera").apply { mkdirs() }
                             camera = FileProvider.getUriForFile(context, context.packageName + ".fileprovider",

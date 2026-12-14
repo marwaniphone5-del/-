@@ -1,3 +1,9 @@
+# 2.1.0-alpha03 (code 5) · private AI pilot
+
+Owner-configured invoice providers and per-upload confirmation. [Setup](docs/INVOICE-API.md).
+
+ربط مزوّد الفواتير من وضع المالك وتأكيد الإرسال لكل فاتورة.
+
 # 2.1.0-alpha01 (code 3) — unreleased | غير منشور
 
 - Exact decimal invoice parsing and cent reconciliation, including Arabic exchange rates. Existing Double storage remains.
