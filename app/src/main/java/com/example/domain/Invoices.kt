@@ -79,9 +79,9 @@ data class Bill(
     val opening: Boolean = false,
     val manualUnits: Map<String, Double>? = null
 ) {
-    val rate get() = draft.rate.toDouble()
-    val total get() = costs.sumOf { it.net }
-    val discount get() = costs.sumOf { it.share }
+    val rate get() = draft.rate.amount()
+    val total get() = costs.sumOf { it.net.decimalValue() }.toDouble()
+    val discount get() = costs.sumOf { it.share.decimalValue() }.toDouble()
     fun duplicateOf(other: Bill): Boolean {
         if (opening || other.opening) return false
         if (draft.id == other.draft.id || draft.files.any { it in other.draft.files }) return true
@@ -180,30 +180,49 @@ fun match(row: PurchaseLine, products: List<ProductWithDetails>): Match {
 
 private fun Double.decimalValue() = BigDecimal.valueOf(this)
 private fun BigDecimal.money() = setScale(2, RoundingMode.HALF_UP)
+// Parse the entered decimal before multiplying. Bound scale as well as length
+// because a short exponent could otherwise request a huge BigDecimal allocation.
+private fun String.invoiceDecimal(): BigDecimal {
+    require(length <= 64) { "القيمة الرقمية طويلة جدًا" }
+    return latinDigits().trim().toBigDecimalOrNull()?.takeIf { it.scale() in -20..24 }
+        ?: throw IllegalArgumentException("راجع صيغة القيمة الرقمية")
+}
+
+// Existing records store amounts as Double. Reject any cent lost on conversion.
+private fun BigDecimal.storedMoney(): Double {
+    val value = toDouble()
+    require(value.isFinite() && value.decimalValue().compareTo(this) == 0) {
+        "المبلغ كبير جدًا للحفظ بدقة"
+    }
+    return value
+}
+
 private fun String.count(min: Int) = toIntOrNull()?.takeIf { it in min..1000000 }
     ?: error("راجع الكمية وعدد الحبات والبونص")
 
 private fun BigDecimal.deduction(input: String, percent: Boolean): BigDecimal {
-    val amount = input.amount()
-    require(amount >= 0 && (!percent || amount <= 100)) { "راجع قيمة الخصم" }
-    val value = (if (percent) multiply(amount.decimalValue()).movePointLeft(2) else amount.decimalValue()).money()
+    val amount = input.invoiceDecimal()
+    require(amount.signum() >= 0 && (!percent || amount <= 100.toBigDecimal())) { "راجع قيمة الخصم" }
+    val value = (if (percent) multiply(amount).movePointLeft(2) else amount).money()
     require(value <= this) { "الخصم أكبر من المبلغ" }
     return value
 }
 
 // Allocate using cumulative rounded shares so residual cents are never lost.
 fun calculate(draft: BillDraft, supplier: Supplier, products: List<ProductWithDetails>): Bill {
-    require(draft.lines.isNotEmpty() && draft.rate.amount() > 0 && draft.rate.amount() <= 1e9 &&
-        (draft.currency != CurrencyCode.YER || draft.rate.amount() == 1.0)) { "راجع الأصناف وسعر الصرف" }
+    val rate = draft.rate.invoiceDecimal()
+    require(draft.lines.isNotEmpty() && rate.signum() > 0 && rate <= 1_000_000_000.toBigDecimal() &&
+        (draft.currency != CurrencyCode.YER || rate.compareTo(BigDecimal.ONE) == 0)) { "راجع الأصناف وسعر الصرف" }
     val used = mutableSetOf<String>()
     val codes = mutableSetOf<String>()
     val names = mutableSetOf<String>()
     val rows = draft.lines.map { row ->
+        val price = row.price.invoiceDecimal()
         require(row.name.normalized().isNotBlank() && row.unit.isNotBlank() &&
-            row.price.amount() > 0 && row.price.amount() <= 1e12) { "أكمل اسم الصنف والوحدة وسعر الشراء" }
+            price.signum() > 0 && price <= 1_000_000_000_000L.toBigDecimal()) { "أكمل اسم الصنف والوحدة وسعر الشراء" }
         row.pieces.count(1)
         row.freePieces.count(0)
-        val gross = row.price.amount().decimalValue().multiply(row.quantity.count(1).toBigDecimal()).money()
+        val gross = price.multiply(row.quantity.count(1).toBigDecimal()).money()
         val discount = if (draft.pricesAreNet) BigDecimal.ZERO else gross.deduction(row.discount, row.percent)
         val found = if (row.link.isBlank()) match(row, products) else Match(row.link.takeUnless { it == "+" }, false, emptyList())
         val id = found.id ?: row.id
@@ -211,7 +230,7 @@ fun calculate(draft: BillDraft, supplier: Supplier, products: List<ProductWithDe
             (found.id != null || names.add(row.name.normalized()))) {
             "الصنف مكرر في الفاتورة. اجمع الكميات أو ميّز الحجم والنوع"
         }
-        Cost(id, row, gross.toDouble(), discount.toDouble(), 0.0, (gross - discount).toDouble())
+        Cost(id, row, gross.storedMoney(), discount.storedMoney(), 0.0, (gross - discount).storedMoney())
     }
     val base = rows.filter { it.row.eligible }.sumOf { it.net.decimalValue() }
     val discount = if (draft.pricesAreNet) BigDecimal.ZERO else base.deduction(draft.discount, draft.percent)
@@ -223,7 +242,7 @@ fun calculate(draft: BillDraft, supplier: Supplier, products: List<ProductWithDe
             val due = discount.multiply(running).divide(base, 2, RoundingMode.HALF_UP)
             val share = due - allocated
             allocated = due
-            cost.copy(share = share.toDouble(), net = (cost.net.decimalValue() - share).toDouble())
+            cost.copy(share = share.storedMoney(), net = (cost.net.decimalValue() - share).storedMoney())
         }
     }
     return Bill(supplier.id, supplier.name, draft, costs)
@@ -231,7 +250,9 @@ fun calculate(draft: BillDraft, supplier: Supplier, products: List<ProductWithDe
 
 fun Bill.validate(products: List<ProductWithDetails>) {
     require(draft.number.isNotBlank() && draft.date.isNotBlank()) { "أدخل رقم الفاتورة وتاريخها" }
-    require(draft.total.isBlank() || abs(total - draft.total.amount()) < 0.005) { "الصافي لا يطابق إجمالي الفاتورة" }
+    require(draft.total.isBlank() || draft.total.invoiceDecimal().let { entered ->
+        entered.signum() >= 0 && entered.money().compareTo(costs.sumOf { it.net.decimalValue() }) == 0
+    }) { "الصافي لا يطابق إجمالي الفاتورة" }
     require(costs.none { it.row.uncertain || match(it.row, products).review }) { "راجع المطابقات والقراءات غير المؤكدة" }
 }
 
