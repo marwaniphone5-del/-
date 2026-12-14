@@ -89,7 +89,7 @@ class SalesSync(context: Context) {
                 return@addSnapshotListener
             }
             val sales = doc?.get("sales") as? Map<*, *>
-            if (sales == null || doc == null) {
+            if (sales == null) {
                 state.value = state.value.copy(prices = emptyList(), updated = 0, status = "لا توجد قائمة بيع")
                 return@addSnapshotListener
             }
