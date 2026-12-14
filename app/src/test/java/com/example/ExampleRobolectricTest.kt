@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -44,6 +45,14 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
         assertEquals("تسعيرة", appName)
+    }
+
+    // Tab changes reach Compose through a StateFlow on Dispatchers.Default.
+    private fun awaitTabControl(tag: String) {
+        composeTestRule.waitUntil(timeoutMillis = 5000) {
+            composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().performClick()
     }
 
     private fun capture(name: String) {
@@ -102,15 +111,16 @@ class ExampleRobolectricTest {
         }
         if (!BuildConfig.DEMO || BuildConfig.AI_PILOT) {
             composeTestRule.onNodeWithTag("nav_tab_settings").performClick()
-            composeTestRule.onNodeWithTag("ai_config").performScrollTo().performClick()
+            awaitTabControl("ai_config")
             composeTestRule.onNodeWithTag("provider_OPENAI").performScrollTo().performClick()
             composeTestRule.onNodeWithTag("ai_key").performScrollTo().assertIsDisplayed()
             composeTestRule.onNodeWithTag("provider_ROUTER").performScrollTo().performClick()
             composeTestRule.onNodeWithTag("ai_model").assertExists()
         }
         composeTestRule.onNodeWithTag("nav_tab_invoice_scanner").performClick()
-        composeTestRule.onNodeWithTag("manual_invoice").performScrollTo()
-        composeTestRule.onNodeWithTag("manual_invoice").performClick()
+        awaitTabControl("manual_invoice")
+        composeTestRule.onNodeWithText("مراجعة الفاتورة").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("manual_invoice").assertDoesNotExist()
         composeTestRule.onNodeWithTag("invoice_supplier_selector").assertExists()
     }
 }
