@@ -25,6 +25,10 @@ import com.example.domain.PricingEngine.formatNumber as num
 import com.example.ui.*
 import com.example.ui.components.ProductThumbnail
 import com.example.ui.theme.*
+import com.example.ui.components.AmountCard
+import com.example.ui.components.PriceChange
+import androidx.compose.ui.res.painterResource
+import com.example.R
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,17 +112,32 @@ fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
                 }
                 if (scan.error.isNotEmpty()) Text(scan.error, color = DangerRed)
                 if (d == null) {
-                    Button({ change(vm.manual(s)) }, Modifier.fillMaxWidth().testTag("manual_invoice")) { Text("إدخال يدوي") }
+                    Surface(color = EmeraldSurface, shape = RoundedCornerShape(22.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(painterResource(R.drawable.ic_ts_camera), null, Modifier.size(40.dp), tint = EmeraldPriceDark)
+                            Title("صوّر فاتورة المورد")
+                            Text("راجع الأصناف والأسعار والخصم قبل الحفظ", color = TextSecondary)
+                        }
+                    }
                     Text("تُرسل الصور وملفات PDF المحددة إلى Firebase AI للقراءة. اختر صفحات فاتورة واحدة حتى 12 ميغابايت.")
-                    OutlinedButton({
+                    Button({
                         val dir = File(context.cacheDir, "camera").apply { mkdirs() }
                         camera = FileProvider.getUriForFile(context, context.packageName + ".fileprovider",
                             File.createTempFile("invoice", ".jpg", dir))
                         runCatching { take.launch(camera!!) }.onFailure { vm.scan.value = Scan(s.id, error = "الكاميرا غير متاحة") }
                     }, Modifier.fillMaxWidth()) { Text("تصوير الفاتورة") }
-                    OutlinedButton({ choose.launch(arrayOf("image/*", "application/pdf")) }, Modifier.fillMaxWidth()) {
-                        Text("صور من الجهاز أو ملف PDF")
+                    OutlinedButton({ choose.launch(arrayOf("image/*")) }, Modifier.fillMaxWidth()) {
+                        Icon(painterResource(R.drawable.ic_ts_image), null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("اختيار صور من الجهاز")
                     }
+                    OutlinedButton({ choose.launch(arrayOf("application/pdf")) }, Modifier.fillMaxWidth()) {
+                        Icon(painterResource(R.drawable.ic_ts_file_text), null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("استيراد ملف PDF")
+                    }
+                    OutlinedButton({ change(vm.manual(s)) }, Modifier.fillMaxWidth().testTag("manual_invoice")) { Icon(painterResource(R.drawable.ic_ts_pencil), null); Spacer(Modifier.width(8.dp)); Text("إدخال يدوي") }
                 } else {
                     if (d.vendor.isNotBlank()) Text("المورد المقروء  •  ${d.vendor}",
                         color = if (d.vendor.normalized() == s.name.normalized()) EmeraldPriceDark else AmberBest)
@@ -140,7 +159,7 @@ fun InvoiceScannerScreen(state: TaseerahUiState, vm: TaseerahViewModel) {
                     Tick("الأسعار صافية بعد كل الخصومات", d.pricesAreNet) { change(d.copy(pricesAreNet = it)) }
                     Field("الإجمالي الصافي للمطابقة", d.total, true) { change(d.copy(total = it)) }
                     if (bill != null) {
-                        Title("الصافي ${num(bill.total)} ${d.currency.shortSymbol}  •  ${yer(bill.total*bill.rate)}")
+                        AmountCard("صافي الفاتورة", yer(bill.total * bill.rate), "${num(bill.total)} ${d.currency.shortSymbol}")
                         Text(if (d.pricesAreNet) "تم اعتماد الأسعار الصافية دون خصم جديد" else
                             "خُصم ${num(bill.discount)} من الفاتورة و${num(bill.costs.sumOf { it.lineDiscount })} من السطور")
                         FlowRow {
@@ -224,11 +243,11 @@ private fun ReviewLine(r: PurchaseLine, state: TaseerahUiState, b: Bill?, review
             val source = if (review?.old != null &&
                 review.old.bill.draft.currency == b?.draft?.currency &&
                 movement(review.old.cost.grossPiece, review.cost.grossPiece) != Movement.SAME) "الشراء" else "الصافي"
-            Title(when (review?.status) {
-                Movement.UP -> "ارتفع $source"
-                Movement.DOWN -> "انخفض $source"
-                else -> review?.status?.label ?: "بيانات الصنف"
-            })
+            when (review?.status) {
+                Movement.UP -> PriceChange(true, "ارتفع $source")
+                Movement.DOWN -> PriceChange(false, "انخفض $source")
+                else -> Title(review?.status?.label ?: "بيانات الصنف")
+            }
             TextButton(remove) { Text("إزالة", color = DangerRed) }
         }
         Field("الاسم مع الحجم والنوع", r.name) { update(r.copy(name = it, link = "")) }

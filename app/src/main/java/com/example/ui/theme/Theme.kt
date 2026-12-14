@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 private val TaseerahColorScheme = lightColorScheme(
-    primary = NavyPrimary,
+    primary = EmeraldPriceDark,
     onPrimary = Color.White,
     primaryContainer = NavyContainer,
     onPrimaryContainer = OnNavyContainer,
@@ -30,7 +30,7 @@ private val TaseerahColorScheme = lightColorScheme(
     onSurface = TextPrimary,
     surfaceVariant = SurfaceVariantLight,
     onSurfaceVariant = TextSecondary,
-    outline = DividerSubtle,
+    outline = TextMuted,
     outlineVariant = Color(0xFFCBD5E1),
     error = DangerRed,
     onError = Color.White,
@@ -39,7 +39,7 @@ private val TaseerahColorScheme = lightColorScheme(
 )
 
 private val TaseerahShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(28.dp)

@@ -226,19 +226,7 @@ private fun SupplierProfileCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Surface(
-                        color = NavyContainer,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Store,
-                                contentDescription = null,
-                                tint = NavyPrimary
-                            )
-                        }
-                    }
+                    com.example.ui.components.MerchantBadge(supplier.name)
                     Column {
                         Text(
                             text = supplier.name,

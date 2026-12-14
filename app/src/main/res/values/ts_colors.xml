@@ -1,0 +1,20 @@
+<resources>
+    <color name="ts_ink">#112B43</color>
+    <color name="ts_navy">#102A43</color>
+    <color name="ts_teal">#007761</color>
+    <color name="ts_mint">#46E4BA</color>
+    <color name="ts_paper">#FFFFFF</color>
+    <color name="ts_canvas">#F5F8FA</color>
+    <color name="ts_muted">#556B7F</color>
+    <color name="ts_stroke">#DFE7EC</color>
+    <color name="ts_sea">#DDF7EF</color>
+    <color name="ts_peach">#FFF0DE</color>
+    <color name="ts_blush">#FFE9F0</color>
+    <color name="ts_sky">#E6EDFF</color>
+    <color name="ts_danger">#BB3C40</color>
+    <color name="ts_alert">#FFF0EC</color>
+    <color name="ts_quiet">#EDF2F6</color>
+    <color name="ts_dark2">#213F58</color>
+    <color name="ts_mist">#B5CAD9</color>
+    <color name="ts_vine">#145644</color>
+</resources>

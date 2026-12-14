@@ -17,15 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Store
-import androidx.compose.material.icons.outlined.DocumentScanner
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Store
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -66,7 +57,6 @@ import com.example.ui.screens.ProductEditorDialog
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SuppliersScreen
 import com.example.ui.theme.CardSurface
-import com.example.ui.theme.NavyContainer
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.TaseerahTheme
 import com.example.ui.theme.TextMuted
@@ -139,22 +129,22 @@ private fun TaseerahApp(
             if (uiState.role == UserRole.OWNER) {
                 NavigationBar(
                     containerColor = CardSurface,
-                    tonalElevation = 4.dp
+                    tonalElevation = 0.dp
                 ) {
                     val tabs = listOf(
-                        Triple(AppTab.CATALOG, Icons.Filled.Inventory2, Icons.Outlined.Inventory2),
-                        Triple(AppTab.SUPPLIERS, Icons.Filled.Store, Icons.Outlined.Store),
-                        Triple(AppTab.INVOICE_SCANNER, Icons.Filled.DocumentScanner, Icons.Outlined.DocumentScanner),
-                        Triple(AppTab.SETTINGS, Icons.Filled.Settings, Icons.Outlined.Settings)
+                        AppTab.CATALOG to R.drawable.ic_ts_house,
+                        AppTab.SUPPLIERS to R.drawable.ic_ts_store,
+                        AppTab.INVOICE_SCANNER to R.drawable.ic_ts_receipt_text,
+                        AppTab.SETTINGS to R.drawable.ic_ts_settings
                     )
-                    tabs.forEach { (tab, filledIcon, outlinedIcon) ->
+                    tabs.forEach { (tab, iconId) ->
                         val selected = uiState.activeTab == tab
                         NavigationBarItem(
                             selected = selected,
                             onClick = { viewModel.selectTab(tab) },
                             icon = {
                                 Icon(
-                                    imageVector = if (selected) filledIcon else outlinedIcon,
+                                    painter = androidx.compose.ui.res.painterResource(iconId),
                                     contentDescription = tab.label
                                 )
                             },
@@ -166,9 +156,9 @@ private fun TaseerahApp(
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = NavyPrimary,
-                                selectedTextColor = NavyPrimary,
-                                indicatorColor = NavyContainer,
+                                selectedIconColor = com.example.ui.theme.EmeraldPriceDark,
+                                selectedTextColor = com.example.ui.theme.EmeraldPriceDark,
+                                indicatorColor = com.example.ui.theme.EmeraldSurface,
                                 unselectedIconColor = TextMuted,
                                 unselectedTextColor = TextMuted
                             ),

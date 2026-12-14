@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="96" android:viewportHeight="96">
+  <path android:pathData="M43 14H54V27H43V14Z" android:fillColor="#123A4A" />
+  <path android:pathData="M39 8H75C78.3 8 81 10.7 81 14V20H72V16H39C36.8 16 35 14.2 35 12C35 9.8 36.8 8 39 8Z" android:fillColor="#123A4A" />
+  <path android:pathData="M39 8H75C77.6 8 79.8 9.6 80.6 12H39C37.6 12 36.3 11.6 35.4 10.8C35.9 9.2 37.3 8 39 8Z" android:fillColor="#285466" />
+  <path android:pathData="M35 29H61C69.3 29 76 35.7 76 44V79C76 84 72 88 67 88H29C24 88 20 84 20 79V44C20 35.7 26.7 29 35 29Z" android:fillColor="#00AB91" />
+  <path android:pathData="M60 29H61C69.3 29 76 35.7 76 44V79C76 84 72 88 67 88H29C25.6 88 22.6 86.1 21.1 83.3C23 84.4 25.2 85 28 85H60C64.4 85 68 81.4 68 77V43C68 36.9 65.3 32.6 60 29Z" android:fillColor="#008672" />
+  <path android:pathData="M35 32H41C31.1 34 27 38.2 27 47V77C27 79.2 25.7 80.5 24 79.5V44C24 37.4 28.4 32 35 32Z" android:fillColor="#87E4CA" />
+  <path android:pathData="M36 24H60C62.2 24 64 25.8 64 28V33H32V28C32 25.8 33.8 24 36 24Z" android:fillColor="#123A4A" />
+  <path android:pathData="M36 24H54V28H32C32 25.8 33.8 24 36 24Z" android:fillColor="#285466" />
+  <path android:pathData="M61 47H35C32.7909 47 31 48.7909 31 51V72C31 74.2091 32.7909 76 35 76H61C63.2091 76 65 74.2091 65 72V51C65 48.7909 63.2091 47 61 47Z" android:fillColor="#F7F1D8" />
+  <path android:pathData="M61 47C63.2 47 65 48.8 65 51V72C65 74.2 63.2 76 61 76H35C33.3 76 31.8 74.9 31.3 73.4C32 73.8 32.9 74 34 74H58C59.7 74 61 72.7 61 71V47Z" android:fillColor="#E6DFC0" />
+  <path android:pathData="M42 65.9999C36.9 57.8999 43.7 53.6999 55 53.9999C55 64.5999 49.7 69.8999 42 65.9999Z" android:fillColor="#008672" />
+  <path android:pathData="M42 66C42.8 61.3 47.1 57.1 55 54C53.9 62.4 49.5 67 42 66Z" android:fillColor="#87E4CA" />
+  <path android:pathData="M40 69C42.8 64.1 46.3 60.7 50.5 58" android:strokeColor="#008672" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="miter" />
+</vector>

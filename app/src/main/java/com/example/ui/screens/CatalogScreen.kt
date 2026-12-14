@@ -21,7 +21,9 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.*
 import com.example.domain.PricingEngine.formatNumber as num
 import com.example.ui.*
-import com.example.ui.components.ProductThumbnail
+import com.example.ui.components.*
+import com.example.R
+import androidx.compose.ui.res.painterResource
 import com.example.ui.theme.*
 
 import androidx.compose.foundation.text.KeyboardActions
@@ -38,7 +40,7 @@ fun Title(text: String) {
 
 @Composable
 fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(18.dp), color = CardSurface, modifier = Modifier.fillMaxWidth()) {
+    Surface(border = BorderStroke(1.dp, DividerSubtle), shape = RoundedCornerShape(18.dp), color = CardSurface, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp), content = content)
     }
 }
@@ -127,48 +129,73 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
     }
     val scroll = rememberLazyListState()
     LaunchedEffect(query, category, mode, supplier) { scroll.scrollToItem(0) }
-    Column(Modifier.fillMaxSize().background(AppBackground).padding(horizontal = 16.dp)) {
-        OutlinedTextField(query, { vm.query.value = it },
-            Modifier.fillMaxWidth().padding(vertical = 10.dp).testTag("catalog_search_input"),
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            placeholder = { Text("اسم المنتج أو الباركود") },
-            trailingIcon = {
-                IconButton(onClick = onOpenBarcodeScanner, modifier = Modifier.testTag("barcode_scan_button")) {
-                    Icon(Icons.Default.QrCodeScanner, "مسح الباركود")
-                }
-            }, singleLine = true, shape = RoundedCornerShape(16.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { record() }))
-        LazyColumn(state = scroll, verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 32.dp)) {
+    Column(Modifier.fillMaxSize().background(AppBackground)) {
+        Box(Modifier.fillMaxWidth().background(NavyPrimary,
+            RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).padding(horizontal = 16.dp, vertical = 6.dp)) {
+            OutlinedTextField(query, { vm.query.value = it },
+                Modifier.fillMaxWidth().padding(vertical = 10.dp).testTag("catalog_search_input"),
+                leadingIcon = { Icon(painterResource(R.drawable.ic_ts_search), null) },
+                placeholder = { Text("اسم المنتج أو الباركود") },
+                trailingIcon = {
+                    IconButton(onClick = onOpenBarcodeScanner, modifier = Modifier.testTag("barcode_scan_button")) {
+                        Icon(painterResource(R.drawable.ic_ts_scan_barcode), "مسح الباركود", tint = EmeraldPriceDark)
+                    }
+                }, singleLine = true, shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = CardSurface, unfocusedContainerColor = CardSurface,
+                    unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color(0xFF46E4BA)),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { record() }))
+        }
+        LazyColumn(modifier = Modifier.padding(horizontal = 16.dp), state = scroll, verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)) {
             if (!owner && state.sync.owner.isNotEmpty()) item {
                 Text(state.sync.status + if (state.sync.updated > 0) " • آخر تحديث " +
                     java.text.DateFormat.getDateTimeInstance().format(java.util.Date(state.sync.updated)) else "")
             }
             if (home) {
                 if (owner) item {
-                    Panel {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
                         Title("التجار والموردون")
-                        state.suppliers.forEach { s ->
-                            Row(Modifier.fillMaxWidth().clickable { vm.filterBySupplier(s.id) }.padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Store, null, tint = EmeraldPriceDark)
-                                Text(s.name, Modifier.weight(1f).padding(horizontal = 12.dp))
-                                Icon(Icons.Default.ChevronLeft, null, tint = TextMuted)
+                        TextButton({ vm.selectTab(AppTab.SUPPLIERS) }) { Text("عرض الكل") }
+                    }
+                    Panel {
+                        state.suppliers.forEachIndexed { index, s ->
+                            if (index > 0) HorizontalDivider(color = DividerSubtle)
+                            Row(Modifier.fillMaxWidth().clickable { vm.filterBySupplier(s.id) }
+                                .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                MerchantBadge(s.name, index)
+                                Text(s.name, Modifier.weight(1f).padding(horizontal = 10.dp),
+                                    fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Icon(painterResource(R.drawable.ic_ts_chevron_left), null, tint = TextMuted)
                             }
                         }
                         if (state.suppliers.isEmpty()) TextButton({ vm.selectTab(AppTab.SUPPLIERS) }) { Text("إضافة تاجر") }
                     }
                 }
-                item { Title("الأقسام") }
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Title("الأقسام")
+                        TextButton({ mode = "كل المنتجات" }) { Text("كل المنتجات") }
+                    }
+                }
                 items(state.categories.chunked(2)) { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         pair.forEach { name ->
+                            val (art, bg) = categoryArt(name)
                             Surface(onClick = { category = name }, modifier = Modifier.weight(1f).testTag("category_$name"),
-                                color = CardSurface, shape = RoundedCornerShape(16.dp)) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Title(name)
-                                    Text("${state.allProducts.count { it.product.category == name }} منتج", color = TextMuted)
+                                color = bg, shape = RoundedCornerShape(18.dp)) {
+                                Row(Modifier.heightIn(min = 86.dp).padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Image(painterResource(art), null, Modifier.size(46.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Title(name)
+                                        Text("${state.allProducts.count { it.product.category == name }} منتج",
+                                            color = TextMuted, style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
                         }
@@ -177,9 +204,21 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                 }
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val options = if (owner) listOf("كل المنتجات","المفضلة","مقارنة التجار","تنبيهات الأسعار")
-                            else listOf("كل المنتجات","المفضلة")
-                        options.forEach { AssistChip(onClick = { mode = it }, label = { Text(it) }) }
+                        val actions = listOf("المفضلة" to R.drawable.ic_ts_star,
+                            "مقارنة التجار" to R.drawable.ic_ts_arrow_left_right,
+                            "تنبيهات الأسعار" to R.drawable.ic_ts_bell)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            actions.take(if (owner) 3 else 1).forEach { (label, icon) ->
+                                Surface(onClick = { mode = label }, modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(16.dp), color = CardSurface,
+                                    border = BorderStroke(1.dp, DividerSubtle)) {
+                                    Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(painterResource(icon), null, tint = EmeraldPriceDark)
+                                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
                         if (owner) {
                             AssistChip(onClick = onAddProductClick, label = { Text("إضافة منتج") })
                             AssistChip(onClick = { archive = true }, label = { Text("أرشيف الفواتير") })
@@ -190,7 +229,9 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                     Title("آخر عمليات البحث")
                     FlowRow { recent.forEach { term -> TextButton({ vm.query.value = term }) { Text(term) } } }
                 }
-            } else {
+                if (!owner && state.allProducts.isNotEmpty()) item { Title("أسعار البيع") }
+            }
+            if (!home) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { record(); reset() }) { Text("الرئيسية") }
@@ -209,15 +250,17 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                     }
                     if (list.isEmpty()) Text("لا توجد منتجات مطابقة", color = TextMuted)
                 }
-                items(list, key = { it.product.id }) { p ->
+            }
+            if (!home || !owner) {
+                items(if (home) state.allProducts else list, key = { "product_" + it.product.id }) { p ->
                     val id = p.product.id
                     val history = state.offers[id].orEmpty()
                     val offer = history.firstOrNull { supplier == null || it.bill.supplierId == supplier }
-                    Surface(onClick = { record(); details = id }, color = CardSurface, shape = RoundedCornerShape(18.dp),
+                    Surface(onClick = { record(); details = id }, border = BorderStroke(1.dp, DividerSubtle), color = CardSurface, shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth().testTag("product_card_$id")) {
                         Column(Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                ProductThumbnail(p.product.imageUri, p.product.name, Modifier.size(52.dp))
+                                ProductThumbnail(p.product.imageUri, p.product.name, Modifier.size(62.dp), p.product.category)
                                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                     Title(p.product.name)
                                     if (owner) Text(offer?.bill?.supplierName ?: p.supplier?.name.orEmpty(), color = TextMuted)
@@ -233,13 +276,13 @@ fun CatalogScreen(state: TaseerahUiState, vm: TaseerahViewModel, onOpenBarcodeSc
                                     Text(u.unitName, Modifier.weight(1f))
                                     val price = if (owner) history.priceFor(u, supplier) else u.manualSellingPrice
                                     Text(price?.let(::yer) ?: if (owner) "تكلفة غير محددة" else "لم يُحدَّد سعر البيع",
-                                        color = EmeraldPriceDark, fontWeight = FontWeight.Bold)
+                                        color = EmeraldPriceDark, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                                 }
                             }
                             if (owner && mode == "مقارنة التجار") Compare(history, state.settings)
                             if (owner && mode == "تنبيهات الأسعار" && offer != null) {
                                 val prior = history.drop(1).find { it.bill.supplierId == offer.bill.supplierId }
-                                if (prior != null) Text("تكلفة الحبة من ${yer(prior.yer)} إلى ${yer(offer.yer)}")
+                                if (prior != null && prior.yer != offer.yer) PriceChange(offer.yer > prior.yer, "تكلفة الحبة من ${yer(prior.yer)} إلى ${yer(offer.yer)}")
                                 if (p.units.any { (it.manualSellingPrice ?: Double.MAX_VALUE) <= offer.unitYer(it) })
                                     Text("سعر البيع لا يتجاوز التكلفة", color = DangerRed)
                             }

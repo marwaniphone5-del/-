@@ -23,6 +23,7 @@ import com.example.domain.PricingEngine.formatNumber as num
 import com.example.ui.*
 import com.example.ui.components.ProductThumbnail
 import com.example.ui.theme.*
+import com.example.ui.components.AmountCard
 
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -53,7 +54,16 @@ fun ProductDetails(p: ProductWithDetails, state: TaseerahUiState, supplier: Stri
     Sheet(p.product.name, close) {
         Text(p.product.category + "   " + p.product.barcode)
         if (state.role != UserRole.OWNER) {
-            p.units.forEach { Text(it.unitName + "   " + (it.manualSellingPrice?.let(::yer) ?: "لم يُحدَّد سعر البيع")) }
+            p.units.firstOrNull()?.let { u ->
+                AmountCard("سعر البيع", u.manualSellingPrice?.let(::yer) ?: "لم يُحدَّد سعر البيع", u.unitName)
+            }
+            p.units.drop(1).forEach { u ->
+                Panel {
+                    Title(u.unitName)
+                    Text(u.manualSellingPrice?.let(::yer) ?: "لم يُحدَّد سعر البيع", color = EmeraldPriceDark,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+            }
             return@Sheet
         }
         if (offer != null) {
@@ -61,6 +71,7 @@ fun ProductDetails(p: ProductWithDetails, state: TaseerahUiState, supplier: Stri
             val c = offer.cost
             val symbol = b.draft.currency.shortSymbol
             Title(b.supplierName)
+            AmountCard("التكلفة النهائية للحبة", yer(offer.yer), "${num(c.netPiece)} $symbol")
             Text("شراء ${c.row.unit}  •  ${c.row.price} $symbol  ×  ${c.row.quantity}")
             Text("خصم السطر ${num(c.lineDiscount)} $symbol  •  نصيبه من خصم الفاتورة ${num(c.share)} $symbol")
             if (b.draft.pricesAreNet) Text("السعر الوارد صافٍ، لم نخصم منه مجدداً. خصم الفاتورة المسجل " +
@@ -70,7 +81,6 @@ fun ProductDetails(p: ProductWithDetails, state: TaseerahUiState, supplier: Stri
                     color = EmeraldPriceDark)
             } else Text("لم يطبق خصم على هذا المنتج")
             Text("البونص ${c.row.freePieces} حبة  •  الصرف ${num(b.rate)}")
-            Title("صافي الحبة ${num(c.netPiece)} $symbol  •  ${yer(offer.yer)}")
             Text("تكلفة الاستبدال اليوم ${yer(offer.current(state.settings))}")
             if (!b.opening) OutlinedButton({ bill = b }) { Text("فتح الفاتورة ${b.draft.number}") }
             Compare(history, state.settings)
@@ -111,8 +121,17 @@ fun Archive(bills: List<Bill>, close: () -> Unit) {
     Sheet("أرشيف الفواتير", close) {
         if (bills.isEmpty()) Text("لا توجد فواتير محفوظة")
         bills.forEach { b ->
-            OutlinedButton({ selected = b }, Modifier.fillMaxWidth()) {
-                Text("${b.supplierName} • ${b.draft.number} • ${b.draft.date}\n${num(b.total)} ${b.draft.currency.shortSymbol}")
+            Surface(onClick = { selected = b }, modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, DividerSubtle), color = CardSurface) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Title(b.supplierName)
+                    Text("فاتورة ${b.draft.number} • ${b.draft.date}", color = TextMuted)
+                    HorizontalDivider(color = DividerSubtle)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${num(b.total)} ${b.draft.currency.shortSymbol}")
+                        Text(yer(b.total * b.rate), color = EmeraldPriceDark, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }
@@ -126,7 +145,7 @@ fun BillDetails(bill: Bill, close: () -> Unit) {
     val d = bill.draft
     Sheet("فاتورة ${d.number}  •  ${d.date}", close) {
         Title(bill.supplierName)
-        Text("الصافي ${num(bill.total)} ${d.currency.shortSymbol} • الصرف ${d.rate}")
+        AmountCard("صافي الفاتورة", yer(bill.total * bill.rate), "${num(bill.total)} ${d.currency.shortSymbol} • الصرف ${d.rate}")
         Text("خصم الفاتورة الموزع ${num(bill.discount)} • خصومات البنود ${num(bill.costs.sumOf { it.lineDiscount })}")
         if (d.pricesAreNet) Text("أسعار صافية. الخصم المدون ${d.discount} ${if (d.percent) "%" else d.currency.shortSymbol}")
         d.files.forEachIndexed { i, name ->
