@@ -18,6 +18,11 @@ import androidx.room.withTransaction
 private fun JSONObject.money(key: String, fallback: Double): Double =
     if (has(key)) getDouble(key).also { require(it.isFinite() && it >= 0.0) } else fallback
 
+private fun JSONObject.currency(key: String): CurrencyCode {
+    if (!has(key)) return CurrencyCode.YER // legacy backup
+    return CurrencyCode.entries.single { it.name.equals(getString(key), ignoreCase = true) }
+}
+
 private val builtInImages = setOf(SeedData.IMG_CARE, SeedData.IMG_CREAM, SeedData.IMG_PERFUME, SeedData.IMG_SHAMPOO)
 
 class TaseerahRepository(
@@ -176,7 +181,7 @@ class TaseerahRepository(
             val importedSettings = root.getJSONObject("settings").let { sObj ->
                 AppSettings(
                     storeId = sObj.optString("store_id", fallbackStoreId),
-                    activeCurrency = CurrencyCode.fromString(sObj.optString("active_currency", "YER")),
+                    activeCurrency = sObj.currency("active_currency"),
                     sarToYerRate = sObj.money("sar_to_yer_rate", 430.0).also { require(it > 0.0) },
                     usdToYerRate = sObj.money("usd_to_yer_rate", 1620.0).also { require(it > 0.0) },
                     yerRounding = YerRoundingMode.fromString(sObj.optString("yer_rounding", "NEAREST_50")),
@@ -196,7 +201,7 @@ class TaseerahRepository(
                             name = obj.getString("name"),
                             phone = obj.optString("phone", ""),
                             notes = obj.optString("notes", ""),
-                            defaultCurrency = CurrencyCode.fromString(obj.optString("default_currency")).name,
+                            defaultCurrency = obj.currency("default_currency").name,
                             invoiceDiscountPercent = obj.money("invoice_discount_percent", 0.0),
                             annualDiscountPercent = obj.money("annual_discount_percent", 0.0),
                             defaultProfitMarginPercent = obj.money("default_profit_margin_percent", 20.0),
@@ -278,10 +283,14 @@ class TaseerahRepository(
                         require(b.draft.id.isNotBlank() && seen.add(b.draft.id))
                         require(b.manualUnits.orEmpty().values.all { it.isFinite() && it >= 0 })
                         require(b.rate.isFinite() && b.rate > 0 && b.costs.isNotEmpty())
+                        require(b.draft.currency in CurrencyCode.entries)
+                        require(b.draft.currency != CurrencyCode.YER || b.rate == 1.0)
+                        require(b.draft.lines.size == b.costs.size && b.supplierId.isNotBlank())
+                        require(b.total.isFinite() && b.discount.isFinite())
                         require(b.draft.files.all { it.matches(Regex("[a-f0-9]{64}[.](jpg|pdf|img)")) })
                         require(b.costs.all {
                             it.pieces > 0 && it.row.quantity.toInt() > 0 && it.row.freePieces.toInt() >= 0 &&
-                                it.productId.isNotBlank() && listOf(it.net, it.gross, it.share, it.lineDiscount)
+                                it.row.name.isNotBlank() && it.productId.isNotBlank() && listOf(it.net, it.gross, it.share, it.lineDiscount)
                                     .all { value -> value.isFinite() && value >= 0 }
                         })
                         dao.insertBill(b.record())

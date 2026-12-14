@@ -85,10 +85,14 @@ class SalesSync(context: Context) {
         registration = shop(owner).addSnapshotListener { doc, error ->
             if (state.value.owner != owner) return@addSnapshotListener
             if (error != null) {
-                state.value = state.value.copy(prices = emptyList(), status = "تعذر الوصول، راجع إذن المالك")
+                state.value = state.value.copy(prices = emptyList(), updated = 0, status = "تعذر الوصول، راجع إذن المالك")
                 return@addSnapshotListener
             }
-            val sales = doc?.get("sales") as? Map<*, *> ?: return@addSnapshotListener
+            val sales = doc?.get("sales") as? Map<*, *>
+            if (sales == null || doc == null) {
+                state.value = state.value.copy(prices = emptyList(), updated = 0, status = "لا توجد قائمة بيع")
+                return@addSnapshotListener
+            }
             val prices = sales.mapNotNull { (id, data) ->
                 val p = data as? Map<*, *> ?: return@mapNotNull null
                 val product = Product(id = id.toString(), name = p["name"].toString(),

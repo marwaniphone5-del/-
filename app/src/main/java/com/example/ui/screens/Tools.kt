@@ -82,7 +82,7 @@ fun ExportPanel(vm: TaseerahViewModel, state: TaseerahUiState, notify: (String) 
     val excel = rememberLauncherForActivityResult(CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
         if (uri != null) execute { resolver.openOutputStream(uri)!!.use { priceExcel(it, state.allProducts) } }
     }
-    Text("تُحفظ نسخة محلية قبل كل تعديل. انقل نسخة ZIP إلى مكان آمن لاستعادة الفواتير ومرفقاتها على جهاز آخر.")
+    Text("تُحفظ نسخة محلية قبل كل تعديل. ملف ZIP غير مشفّر ويحتوي على التكاليف والفواتير ومرفقاتها. احفظه في مكان خاص ومشفّر.")
     Button({ backup.launch("Taseerah.zip") }) { Text("حفظ نسخة شاملة") }
     OutlinedButton({ restore.launch(arrayOf("application/zip", "application/json", "application/octet-stream")) }) { Text("استعادة من ملف") }
     TextButton({ execute { incoming = vm.files.snapshot.readFully().decodeToString() } }) { Text("استعادة النسخة التلقائية السابقة") }
@@ -93,7 +93,7 @@ fun ExportPanel(vm: TaseerahViewModel, state: TaseerahUiState, notify: (String) 
     }
     incoming?.let { data ->
         AlertDialog(onDismissRequest = { incoming = null }, title = { Text("استبدال بيانات المحل بالنسخة المحددة؟") },
-            text = { Text("ستُستبدل المنتجات والتجار والفواتير. لن يتغير رمز هذا الجهاز.") },
+            text = { Text("ستُستبدل المنتجات والتجار والفواتير. لن يتغير رمز هذا الجهاز. تأكد من مصدر الملف واحتفظ بنسخة قبل المتابعة.") },
             confirmButton = { Button({ vm.restore(data); incoming = null }) { Text("استعادة") } },
             dismissButton = { TextButton({ incoming = null }) { Text("إلغاء") } })
     }

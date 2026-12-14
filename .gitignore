@@ -30,3 +30,4 @@ debug.keystore
 *.zip
 .env.*
 !.env.example
+app/src/release/res/values/firebase_applet_config.xml

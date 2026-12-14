@@ -70,6 +70,10 @@ class BackupIntegrityTest {
                 repo.saveSupplier(Supplier(name = "تجربة"))
                 val root = JSONObject(repo.exportBackupJson())
                 root.getJSONArray("suppliers").remove(0)
+                val unknown = JSONObject(root.toString())
+                unknown.getJSONObject("settings").put("active_currency", "UNKNOWN")
+                assertTrue(repo.importBackupJson(unknown.toString()).isFailure)
+                assertEquals(1, db.dao().getSupplierCount())
                 for (bad in listOf("NaN", "Infinity", "-1", "0", "invalid")) {
                     root.getJSONObject("settings").put("sar_to_yer_rate", bad)
                     assertTrue(repo.importBackupJson(root.toString()).isFailure)
